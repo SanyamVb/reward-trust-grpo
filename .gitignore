@@ -14,6 +14,20 @@ venv/
 .ruvector/
 ruvector.db
 .cursor/
+.claude/
+AGENTS.md
+
+# Private planning / scratch (keep local; do not publish to evaluator remote)
+CLAUDE.md
+PLAN.md
+docs/TRACKING.md
+docs/designs/
+study/
+.gstack-design-path.txt
+.gstack-outside-tmp-path.txt
+.gstack-review-dir.txt
+.gstack-tmp-codex-oh.txt
+*.canvas.tsx
 
 # Runtime outputs (Kaggle / local)
 outputs/
