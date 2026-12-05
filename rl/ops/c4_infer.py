@@ -63,13 +63,23 @@ def run_c4(paths: Paths, *, smoke: bool = True, max_new_tokens: int | None = Non
         tok.pad_token = tok.eos_token
 
     load_kwargs: dict = {"device_map": "auto" if device == "cuda" else None}
-    if device == "cuda" and cfg["model"].get("load_in_4bit") and not smoke:
-        try:
-            from transformers import BitsAndBytesConfig
+    if device == "cuda":
+        # Align with GRPO AMP: T4 (CC<8) cannot use bf16 compute.
+        major, _ = torch.cuda.get_device_capability(0)
+        compute_dtype = torch.bfloat16 if major >= 8 else torch.float16
+        load_kwargs["torch_dtype"] = compute_dtype
+        if cfg["model"].get("load_in_4bit") and not smoke:
+            try:
+                from transformers import BitsAndBytesConfig
 
-            load_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True)
-        except Exception as e:  # noqa: BLE001
-            print(f"WARN: 4-bit unavailable ({e}); loading full weights")
+                load_kwargs["quantization_config"] = BitsAndBytesConfig(
+                    load_in_4bit=True,
+                    bnb_4bit_compute_dtype=compute_dtype,
+                    bnb_4bit_quant_type="nf4",
+                    bnb_4bit_use_double_quant=True,
+                )
+            except Exception as e:  # noqa: BLE001
+                print(f"WARN: 4-bit unavailable ({e}); loading full weights")
 
     if device == "cpu":
         model = AutoModelForCausalLM.from_pretrained(model_name)

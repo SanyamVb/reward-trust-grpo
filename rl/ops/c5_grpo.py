@@ -137,29 +137,46 @@ def _make_grpo_config(
     return GRPOConfig(**base)
 
 
+def _compute_dtype():
+    """Match AMP: bf16 only on CC>=8.0; T4 must stay float16 end-to-end."""
+    import torch
+
+    flags = _amp_flags()
+    if flags.get("bf16"):
+        return torch.bfloat16
+    if flags.get("fp16"):
+        return torch.float16
+    return torch.float32
+
+
 def _load_policy_model(model_name: str, *, smoke: bool, cfg: dict):
     """Load causal LM; apply 4-bit for --main when configured (T4-friendly)."""
     import torch
     from transformers import AutoModelForCausalLM
 
     kwargs: dict = {}
+    dtype = _compute_dtype()
     use_4bit = (not smoke) and bool(cfg.get("model", {}).get("load_in_4bit")) and torch.cuda.is_available()
     if use_4bit:
         try:
             from transformers import BitsAndBytesConfig
 
-            kwargs["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True)
+            # Default bnb compute dtype is bf16 — GradScaler then crashes on T4.
+            kwargs["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_compute_dtype=dtype,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_use_double_quant=True,
+            )
             kwargs["device_map"] = "auto"
-            print(f"Loading {model_name} with 4-bit quantization")
+            kwargs["torch_dtype"] = dtype
+            print(f"Loading {model_name} with 4-bit nf4 compute_dtype={dtype}")
         except Exception as e:  # noqa: BLE001
             print(f"WARN: 4-bit unavailable ({e}); falling back to full weights")
             use_4bit = False
     if not use_4bit:
-        flags = _amp_flags()
-        if flags.get("bf16"):
-            kwargs["torch_dtype"] = torch.bfloat16
-        elif flags.get("fp16"):
-            kwargs["torch_dtype"] = torch.float16
+        if dtype in (torch.bfloat16, torch.float16):
+            kwargs["torch_dtype"] = dtype
         if torch.cuda.is_available():
             kwargs["device_map"] = "auto"
         print(f"Loading {model_name} dtype={kwargs.get('torch_dtype', 'default')}")
