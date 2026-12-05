@@ -47,9 +47,19 @@ def install_deps(gpu: bool = False) -> None:
     subprocess.check_call(cmd)
     if gpu:
         kg = repo / "requirements-kaggle.txt"
-        cmd = [sys.executable, "-m", "pip", "install", "-q", "-r", str(kg)]
+        cmd = [sys.executable, "-m", "pip", "install", "-q", "-U", "-r", str(kg)]
         print("+", " ".join(cmd))
         subprocess.check_call(cmd)
+        # Kaggle images often pin torchao==0.10; transformers needs >=0.16.
+        cmd = [sys.executable, "-m", "pip", "install", "-q", "-U", "torchao>=0.16.0"]
+        print("+", " ".join(cmd))
+        subprocess.check_call(cmd)
+        try:
+            import torchao
+
+            print(f"torchao={getattr(torchao, '__version__', '?')}")
+        except Exception as e:  # noqa: BLE001
+            print(f"WARN: could not import torchao after upgrade ({e})")
 
 
 def download_spider(paths: Paths, cfg: dict | None = None) -> None:

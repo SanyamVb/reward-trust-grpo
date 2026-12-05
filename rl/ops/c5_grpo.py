@@ -149,6 +149,13 @@ def run_c5(
         from transformers import AutoTokenizer
         from trl import GRPOTrainer
     except ImportError as e:
+        msg = str(e)
+        if "torchao" in msg.lower():
+            raise ImportError(
+                "Incompatible torchao on this image. Fix with:\n"
+                "  pip install -U 'torchao>=0.16.0'\n"
+                "then re-run: python run.py c5 --smoke"
+            ) from e
         raise ImportError("GPU stack missing. On Kaggle: python run.py setup --gpu") from e
 
     if not torch.cuda.is_available():

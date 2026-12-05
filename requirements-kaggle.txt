@@ -1,5 +1,8 @@
 # GPU stack for Kaggle (P100/T4/L4). Install AFTER requirements.txt.
 # Torch is usually preinstalled on Kaggle — pin only if missing.
+#
+# Kaggle ships an old torchao (e.g. 0.10); recent transformers need >=0.16.
+torchao>=0.16.0
 transformers>=4.46
 datasets>=2.20
 peft>=0.13
