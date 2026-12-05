@@ -1,0 +1,395 @@
+"""C9: held-out slice before/after eval + failure gallery draft.
+
+Callers: run.py eval
+Reads: data/slice_300.json, Spider DBs, optional LoRA under outputs/c7_main/adapter
+Writes: outputs/c9_eval/{summary,predictions_*.jsonl,failure_gallery}.json
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+from rl.paths import Paths, db_path_for, ensure_pythonpath, load_config
+from rl.reward import score_sql
+
+
+def _load_slice(paths: Paths, *, limit: int | None) -> list[dict]:
+    slice_obj = json.loads(paths.slice_file.read_text(encoding="utf-8"))
+    rows = list(slice_obj["ids"])
+    if limit is not None:
+        rows = rows[: max(0, int(limit))]
+    return rows
+
+
+def _load_model(
+    model_name: str,
+    *,
+    smoke: bool,
+    cfg: dict,
+    adapter_path: Path | None,
+):
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(
+        f"Loading {model_name} on {device}"
+        + (f" + adapter {adapter_path}" if adapter_path else "")
+    )
+
+    tok_src = (
+        str(adapter_path)
+        if adapter_path and (adapter_path / "tokenizer_config.json").is_file()
+        else model_name
+    )
+    tok = AutoTokenizer.from_pretrained(tok_src)
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+
+    load_kwargs: dict = {"device_map": "auto" if device == "cuda" else None}
+    if device == "cuda":
+        major, _ = torch.cuda.get_device_capability(0)
+        compute_dtype = torch.bfloat16 if major >= 8 else torch.float16
+        load_kwargs["torch_dtype"] = compute_dtype
+        if cfg["model"].get("load_in_4bit") and not smoke:
+            try:
+                from transformers import BitsAndBytesConfig
+
+                load_kwargs["quantization_config"] = BitsAndBytesConfig(
+                    load_in_4bit=True,
+                    bnb_4bit_compute_dtype=compute_dtype,
+                    bnb_4bit_quant_type="nf4",
+                    bnb_4bit_use_double_quant=True,
+                )
+            except Exception as e:  # noqa: BLE001
+                print(f"WARN: 4-bit unavailable ({e}); loading full weights")
+
+    if device == "cpu":
+        model = AutoModelForCausalLM.from_pretrained(model_name)
+        model.to(device)
+    else:
+        model = AutoModelForCausalLM.from_pretrained(model_name, **load_kwargs)
+
+    if adapter_path is not None:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, str(adapter_path))
+
+    model.eval()
+    return model, tok, device
+
+
+def _generate(model, tok, messages: list[dict], *, max_new_tokens: int, device: str) -> str:
+    import torch
+
+    text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    enc = tok(text, return_tensors="pt")
+    if device == "cuda":
+        enc = {k: v.to(model.device) for k, v in enc.items()}
+    with torch.no_grad():
+        out = model.generate(
+            **enc,
+            max_new_tokens=max_new_tokens,
+            do_sample=False,
+            pad_token_id=tok.pad_token_id,
+        )
+    return tok.decode(out[0][enc["input_ids"].shape[1] :], skip_special_tokens=True)
+
+
+def _eval_arm(
+    paths: Paths,
+    *,
+    tag: str,
+    model_name: str,
+    smoke: bool,
+    cfg: dict,
+    rows: list[dict],
+    adapter_path: Path | None,
+    max_new_tokens: int,
+    out_dir: Path,
+) -> dict:
+    from text2sql.data import SYSTEM, build_prompt, load_schemas, serialize_schema
+
+    schemas = load_schemas(paths.tables_json)
+    model, tok, device = _load_model(
+        model_name, smoke=smoke, cfg=cfg, adapter_path=adapter_path
+    )
+
+    gcfg = cfg.get("grpo", {})
+    pred_timeout = float(gcfg.get("pred_timeout_s", 2.0))
+    gold_timeout = float(gcfg.get("gold_timeout_s", 10.0))
+
+    pred_path = out_dir / f"predictions_{tag}.jsonl"
+    if pred_path.exists():
+        pred_path.unlink()
+
+    n = 0
+    n_match = 0
+    n_exec = 0
+    n_format = 0
+    n_valid_wrong = 0
+    ladder_sum = 0.0
+    t0 = time.time()
+
+    for i, ex in enumerate(rows):
+        db_id = ex["db_id"]
+        question = ex["question"]
+        gold = ex["query"]
+        db_file = db_path_for(paths, db_id)
+        schema_text = serialize_schema(schemas[db_id], style="with_keys")
+        user_prompt = build_prompt(question, schema_text)
+        messages = [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": user_prompt},
+        ]
+        completion = _generate(
+            model, tok, messages, max_new_tokens=max_new_tokens, device=device
+        )
+        br = score_sql(
+            completion,
+            db_file,
+            gold,
+            pred_timeout_s=pred_timeout,
+            gold_timeout_s=gold_timeout,
+        )
+        n += 1
+        if br.rows_match:
+            n_match += 1
+        if br.exec_ok:
+            n_exec += 1
+        if br.format > 0:
+            n_format += 1
+        if br.exec_ok and not br.rows_match:
+            n_valid_wrong += 1
+        ladder_sum += br.ladder
+
+        rec = {
+            "tag": tag,
+            "i": i,
+            "index": ex.get("index"),
+            "db_id": db_id,
+            "question": question,
+            "gold": gold,
+            "completion": completion,
+            "parsed_sql": br.parsed_sql,
+            "rows_match": br.rows_match,
+            "exec_ok": br.exec_ok,
+            "format": br.format,
+            "execution": br.execution,
+            "result": br.result,
+            "ladder": br.ladder,
+            "binary": br.binary,
+            "error_type": br.error_type,
+        }
+        with pred_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+
+        if (i + 1) % 10 == 0 or (i + 1) == len(rows):
+            print(
+                f"[{tag}] {i+1}/{len(rows)} "
+                f"ex={n_match/n:.3f} exec_ok={n_exec/n:.3f} "
+                f"valid_wrong={n_valid_wrong/n:.3f} mean_ladder={ladder_sum/n:.3f}"
+            )
+
+    elapsed = time.time() - t0
+    import torch
+
+    summary = {
+        "tag": tag,
+        "model": model_name,
+        "adapter": str(adapter_path) if adapter_path else None,
+        "n": n,
+        "execution_accuracy": n_match / max(1, n),
+        "exec_ok_rate": n_exec / max(1, n),
+        "format_rate": n_format / max(1, n),
+        "valid_wrong_rate": n_valid_wrong / max(1, n),
+        "mean_ladder": ladder_sum / max(1, n),
+        "seconds": round(elapsed, 1),
+        "predictions": str(pred_path),
+        "device": device,
+        "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
+    }
+    return summary
+
+
+def _failure_gallery(base_path: Path, rl_path: Path, *, k: int = 12) -> list[dict]:
+    """Curate cases where reward/accuracy disagree or RL flips outcome."""
+
+    def load(p: Path) -> dict[tuple, dict]:
+        out: dict[tuple, dict] = {}
+        if not p.is_file():
+            return out
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            key = (r.get("index"), r.get("db_id"), r.get("question"))
+            out[key] = r
+        return out
+
+    base = load(base_path)
+    rl = load(rl_path)
+    gallery: list[dict] = []
+
+    for key, b in base.items():
+        r = rl.get(key)
+        if r is None:
+            continue
+        kind = None
+        if (not b["rows_match"]) and r["rows_match"]:
+            kind = "rl_fixed"
+        elif b["rows_match"] and (not r["rows_match"]):
+            kind = "rl_regressed"
+        elif r["exec_ok"] and (not r["rows_match"]):
+            kind = "rl_valid_wrong"
+        elif b["exec_ok"] and (not b["rows_match"]) and r["ladder"] >= b["ladder"]:
+            kind = "still_valid_wrong"
+        if kind is None:
+            continue
+        gallery.append(
+            {
+                "kind": kind,
+                "index": b.get("index"),
+                "db_id": b["db_id"],
+                "question": b["question"],
+                "gold": b["gold"],
+                "base": {
+                    "parsed_sql": b["parsed_sql"],
+                    "rows_match": b["rows_match"],
+                    "ladder": b["ladder"],
+                    "error_type": b["error_type"],
+                },
+                "rl": {
+                    "parsed_sql": r["parsed_sql"],
+                    "rows_match": r["rows_match"],
+                    "ladder": r["ladder"],
+                    "error_type": r["error_type"],
+                },
+            }
+        )
+
+    order = {
+        "rl_regressed": 0,
+        "rl_valid_wrong": 1,
+        "still_valid_wrong": 2,
+        "rl_fixed": 3,
+    }
+    gallery.sort(
+        key=lambda g: (
+            order.get(g["kind"], 9),
+            -abs(g["rl"]["ladder"] - g["base"]["ladder"]),
+        )
+    )
+    return gallery[:k]
+
+
+def run_c9(
+    paths: Paths,
+    *,
+    smoke: bool = False,
+    limit: int | None = None,
+    adapter: Path | None = None,
+    skip_base: bool = False,
+    skip_rl: bool = False,
+) -> Path:
+    for p in ensure_pythonpath():
+        if p not in sys.path:
+            sys.path.insert(0, p)
+
+    cfg = load_config()
+    model_name = cfg["model"]["smoke"] if smoke else cfg["model"]["main"]
+    max_new = int(cfg["model"].get("max_new_tokens", 192))
+
+    if not paths.slice_file.is_file():
+        raise FileNotFoundError(f"missing slice: {paths.slice_file}")
+    if not paths.dev_json.is_file():
+        raise FileNotFoundError(
+            f"missing Spider: {paths.dev_json} (run: python run.py setup)"
+        )
+
+    adapter_path = adapter
+    if adapter_path is None:
+        candidate = paths.outputs / "c7_main" / "adapter"
+        if (candidate / "adapter_config.json").is_file():
+            adapter_path = candidate
+    if adapter_path is not None:
+        adapter_path = Path(adapter_path)
+        if not (adapter_path / "adapter_config.json").is_file():
+            raise FileNotFoundError(
+                f"adapter missing adapter_config.json: {adapter_path}"
+            )
+
+    rows = _load_slice(paths, limit=limit)
+    out_dir = paths.outputs / ("c9_eval_smoke" if smoke else "c9_eval")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    summaries: dict[str, dict] = {}
+    if not skip_base:
+        summaries["base"] = _eval_arm(
+            paths,
+            tag="base",
+            model_name=model_name,
+            smoke=smoke,
+            cfg=cfg,
+            rows=rows,
+            adapter_path=None,
+            max_new_tokens=max_new,
+            out_dir=out_dir,
+        )
+    if not skip_rl:
+        if adapter_path is None:
+            raise FileNotFoundError(
+                "No adapter found. Pass --adapter PATH or place C7 under "
+                "outputs/c7_main/adapter"
+            )
+        summaries["rl"] = _eval_arm(
+            paths,
+            tag="rl",
+            model_name=model_name,
+            smoke=smoke,
+            cfg=cfg,
+            rows=rows,
+            adapter_path=adapter_path,
+            max_new_tokens=max_new,
+            out_dir=out_dir,
+        )
+
+    gallery: list[dict] = []
+    if "base" in summaries and "rl" in summaries:
+        gallery = _failure_gallery(
+            out_dir / "predictions_base.jsonl",
+            out_dir / "predictions_rl.jsonl",
+        )
+        (out_dir / "failure_gallery.json").write_text(
+            json.dumps(gallery, indent=2), encoding="utf-8"
+        )
+
+    delta = None
+    if "base" in summaries and "rl" in summaries:
+        delta = {
+            "execution_accuracy": summaries["rl"]["execution_accuracy"]
+            - summaries["base"]["execution_accuracy"],
+            "mean_ladder": summaries["rl"]["mean_ladder"]
+            - summaries["base"]["mean_ladder"],
+            "valid_wrong_rate": summaries["rl"]["valid_wrong_rate"]
+            - summaries["base"]["valid_wrong_rate"],
+        }
+
+    report = {
+        "chunk": "C9",
+        "smoke": smoke,
+        "n": len(rows),
+        "slice": str(paths.slice_file),
+        "arms": summaries,
+        "delta": delta,
+        "failure_gallery_n": len(gallery),
+        "failure_gallery": str(out_dir / "failure_gallery.json") if gallery else None,
+    }
+    summary_path = out_dir / "summary.json"
+    summary_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    print(f"wrote {summary_path}")
+    return summary_path

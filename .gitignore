@@ -28,6 +28,7 @@ study/
 .gstack-review-dir.txt
 .gstack-tmp-codex-oh.txt
 *.canvas.tsx
+.tours/
 
 # Runtime outputs (Kaggle / local)
 outputs/
@@ -43,6 +44,10 @@ runs/
 /t2s-data/
 data/database/
 data.zip
+
+# Kaggle output bundles (adapters live under outputs/)
+c7_main_bundle.zip
+*_bundle.zip
 
 # OS
 .DS_Store

@@ -114,9 +114,21 @@ def cmd_train(args: argparse.Namespace) -> None:
     raise SystemExit(2)
 
 
-def cmd_eval(_args: argparse.Namespace) -> None:
-    print("eval (C9) not implemented yet.")
-    raise SystemExit(2)
+def cmd_eval(args: argparse.Namespace) -> None:
+    # Callers: CLI `python run.py eval --main`. Implements C9 via rl.ops.c9_eval.
+    from pathlib import Path
+
+    from rl.ops.c9_eval import run_c9
+
+    adapter = Path(args.adapter) if args.adapter else None
+    run_c9(
+        _paths(),
+        smoke=not args.main,
+        limit=args.limit,
+        adapter=adapter,
+        skip_base=args.skip_base,
+        skip_rl=args.skip_rl,
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -167,6 +179,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_train)
 
     sp = sub.add_parser("eval", help="Held-out slice eval + failure gallery")
+    ge = sp.add_mutually_exclusive_group()
+    ge.add_argument("--smoke", action="store_true", help="0.5B (default if neither flag)")
+    ge.add_argument("--main", action="store_true", help="3B (+ C7 adapter) instead of smoke")
+    sp.add_argument("--limit", type=int, default=None, help="Only first N slice rows (smoke-friendly)")
+    sp.add_argument(
+        "--adapter",
+        default=None,
+        help="LoRA adapter dir (default: outputs/c7_main/adapter if present)",
+    )
+    sp.add_argument("--skip-base", action="store_true", help="Only eval RL adapter arm")
+    sp.add_argument("--skip-rl", action="store_true", help="Only eval base model arm")
     sp.set_defaults(func=cmd_eval)
 
     return p

@@ -469,9 +469,14 @@ def run_grpo(
     result = trainer.train()
     elapsed = time.time() - t0
 
+    adapter_dir: Path | None = None
     if save_adapter:
+        # Persist LoRA deltas only (~tens of MB), not the full base weights.
+        # Callers: run.py cmd_train (C7), run_c6_short. Reload via PeftModel.from_pretrained.
         adapter_dir = out / "adapter"
+        adapter_dir.mkdir(parents=True, exist_ok=True)
         trainer.save_model(str(adapter_dir))
+        tok.save_pretrained(str(adapter_dir))
         print(f"saved adapter → {adapter_dir}")
 
     peak_gb = None
@@ -504,6 +509,8 @@ def run_grpo(
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "train_loss": getattr(result, "training_loss", None),
         "curves": str(curves_path),
+        "adapter": str(adapter_dir) if adapter_dir is not None else None,
+        "base_model": model_name,
     }
     meta_path = out / "metadata.json"
     # Keep C5 filename for backward compatibility

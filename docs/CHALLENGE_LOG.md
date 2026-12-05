@@ -84,15 +84,27 @@ Format per entry: **symptom → cause → fix → lesson**.
 
 ---
 
-## Open / watch while C7 runs
+## C7 — Main 3B QLoRA (closed)
+
+### 10. Kaggle `/kaggle/working` adapters are not API-downloadable without a saved version
+- **Symptom:** `kaggle kernels output` / `ListKernelSessionOutput` → 404 even though training logged `saved adapter → …/c7_main/adapter`. `currentVersionNumber` was `None`.
+- **Cause:** Interactive session wrote files to working disk; no committed kernel version / output bundle was published. API can pull notebook source + cell logs, not ephemeral working-dir tensors.
+- **Fix:** Zip `/kaggle/working/outputs/c7_main` before the session dies; download `c7_main_bundle.zip` into the repo workspace → `outputs/c7_main/` (gitignored).
+- **Lesson:** Treat adapter persistence as part of the C7 gate, not a follow-up. Cell metrics ≠ recoverable weights.
+
+**C7 result (persisted):** 200 steps, G=8, LoRA r=32, `mean_ladder≈4.325`, `train_loss≈0.034`, peak 4.64 GB T4, ~53 min. Bundle: adapter safetensors + curves + reward_log.
+
+---
+
+## Open / watch for C8–C9
 
 | Watch | Why it matters for Approach C |
 |---|---|
 | Tied-group rate in reward batches | All-equal rewards → zero advantage; log it |
 | mean_format → 1.0 while mean_match flat | Format saturates first; ladder can lie |
 | Valid-wrong (ladder 0) rising without match | Known ladder risk (silent wrong &gt; crash) |
-| Peak VRAM / step time on 3B G=8 | Budget honesty for C8 matched ablation |
-| Whether loss ↓ without held-out EX ↑ | Core “reward vs trust” question → C9 gallery |
+| Held-out EX before/after on slice_300 | Core “reward vs trust” question → C9 gallery |
+| Ablation matched completion budget | Ladder vs binary+format (C8) |
 
 ---
 
@@ -101,7 +113,8 @@ Format per entry: **symptom → cause → fix → lesson**.
 - Public commits: strip Cursor `Co-authored-by` trailers (wrapper injects them).
 - CLI: `--smoke` / `--main` mutually exclusive; default remains smoke when neither set.
 - Gold filter in setup now uses the same `execute_sql` as reward (one sandbox).
+- Never commit `outputs/` or `*_bundle.zip` to the evaluator remote.
 
 ---
 
-*Last updated: 2026-12-05 — C7 re-run in flight after challenge #9 fix.*
+*Last updated: 2026-12-05 — C7 closed; adapter landed locally from Kaggle zip.*
