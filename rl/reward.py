@@ -65,8 +65,8 @@ def extract_sql(completion: str) -> str | None:
 
     t = re.sub(r"^\s*sql\s*:?\s*", "", text, flags=re.I).strip()
     if is_select_or_with(t):
-        if ";" in t:
-            t = t.split(";", 1)[0]
+        # Keep full text (including any `; …` tail). Multi-statement must fail
+        # closed in execute_sql — do not truncate here or DROP after SELECT can score.
         sql = " ".join(t.split())
         return sql or None
 

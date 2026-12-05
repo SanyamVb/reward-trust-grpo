@@ -48,6 +48,24 @@ def test_extract_sql_tag_and_bare() -> None:
     assert extract_sql("SELECT id FROM students") == "SELECT id FROM students"
 
 
+def test_extract_bare_keeps_multi_statement_tail() -> None:
+    """Do not truncate at ';'; execute_sql must see the DROP and fail closed."""
+    raw = "SELECT id FROM students; DROP TABLE students"
+    assert extract_sql(raw) == raw
+
+
+def test_bare_select_then_drop_scores_fail_closed(db_path: Path) -> None:
+    completion = "SELECT id, name FROM students WHERE id <= 2; DROP TABLE students"
+    br = score_sql(completion, db_path, GOLD)
+    assert br.parsed_sql is not None
+    assert ";" in br.parsed_sql
+    assert br.ladder == -1.0
+    assert br.error_type == "multi_statement"
+    check = sqlite3.connect(db_path)
+    assert check.execute("SELECT COUNT(*) FROM students").fetchone() == (3,)
+    check.close()
+
+
 def test_hand_score_eight_completions(db_path: Path) -> None:
     """PLAN S2 eight cases → ladder totals from the design table."""
     cases = [

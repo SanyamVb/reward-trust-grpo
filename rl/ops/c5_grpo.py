@@ -83,14 +83,6 @@ def _build_train_rows(
     return rows
 
 
-def _cuda_cc() -> tuple[int, int] | None:
-    import torch
-
-    if not torch.cuda.is_available():
-        return None
-    return torch.cuda.get_device_capability(0)
-
-
 def _amp_flags() -> dict:
     """T4/P100 are CC < 8.0 — bf16 gemm is unsupported; use fp16 instead."""
     import torch
@@ -105,7 +97,14 @@ def _amp_flags() -> dict:
     return {"bf16": False, "fp16": True}
 
 
-def _make_grpo_config(out_trainer: Path, *, max_steps: int, G: int, max_completion: int):
+def _make_grpo_config(
+    out_trainer: Path,
+    *,
+    max_steps: int,
+    G: int,
+    max_completion: int,
+    max_prompt_length: int,
+):
     from trl import GRPOConfig
 
     base = dict(
@@ -122,8 +121,11 @@ def _make_grpo_config(out_trainer: Path, *, max_steps: int, G: int, max_completi
         seed=42,
         **_amp_flags(),
     )
-    # Prefer disabling checkpoints for a 1-step smoke.
+    # Prefer disabling checkpoints for a 1-step smoke; set prompt cap when supported.
     for extra in (
+        {"save_strategy": "no", "max_prompt_length": max_prompt_length},
+        {"save_steps": 10**9, "max_prompt_length": max_prompt_length},
+        {"max_prompt_length": max_prompt_length},
         {"save_strategy": "no"},
         {"save_steps": 10**9},
         {},
@@ -133,6 +135,35 @@ def _make_grpo_config(out_trainer: Path, *, max_steps: int, G: int, max_completi
         except TypeError:
             continue
     return GRPOConfig(**base)
+
+
+def _load_policy_model(model_name: str, *, smoke: bool, cfg: dict):
+    """Load causal LM; apply 4-bit for --main when configured (T4-friendly)."""
+    import torch
+    from transformers import AutoModelForCausalLM
+
+    kwargs: dict = {}
+    use_4bit = (not smoke) and bool(cfg.get("model", {}).get("load_in_4bit")) and torch.cuda.is_available()
+    if use_4bit:
+        try:
+            from transformers import BitsAndBytesConfig
+
+            kwargs["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True)
+            kwargs["device_map"] = "auto"
+            print(f"Loading {model_name} with 4-bit quantization")
+        except Exception as e:  # noqa: BLE001
+            print(f"WARN: 4-bit unavailable ({e}); falling back to full weights")
+            use_4bit = False
+    if not use_4bit:
+        flags = _amp_flags()
+        if flags.get("bf16"):
+            kwargs["torch_dtype"] = torch.bfloat16
+        elif flags.get("fp16"):
+            kwargs["torch_dtype"] = torch.float16
+        if torch.cuda.is_available():
+            kwargs["device_map"] = "auto"
+        print(f"Loading {model_name} dtype={kwargs.get('torch_dtype', 'default')}")
+    return AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
 
 
 def write_reward_curves(reward_log: Path, out_dir: Path, group_size: int) -> Path:
@@ -272,8 +303,13 @@ def run_grpo(
     )
 
     grpo_args = _make_grpo_config(
-        out / "trainer", max_steps=max_steps, G=G, max_completion=max_completion
+        out / "trainer",
+        max_steps=max_steps,
+        G=G,
+        max_completion=max_completion,
+        max_prompt_length=max_prompt_tokens,
     )
+    model = _load_policy_model(model_name, smoke=smoke, cfg=cfg)
 
     reward_state = {
         "n": 0,
@@ -339,7 +375,7 @@ def run_grpo(
 
     t0 = time.time()
     trainer_kwargs = dict(
-        model=model_name,
+        model=model,
         reward_funcs=sql_reward,
         args=grpo_args,
         train_dataset=dataset,

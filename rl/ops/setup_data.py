@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import random
-import sqlite3
 import subprocess
 import sys
 import time
@@ -16,27 +15,33 @@ import zipfile
 from pathlib import Path
 
 from rl.paths import Paths, load_config
+from rl.sql_exec import GOLD_TIMEOUT_S, MAX_ROWS, execute_sql
 
 SEED = 42
 SLICE_N = 300
-GOLD_TIMEOUT_S = 10.0
-ROW_CAP = 10_000
 
 
 def _run_gold(db_path: Path, sql: str):
     if not db_path.exists():
         return False, None, "missing_db"
-    conn = sqlite3.connect(str(db_path), timeout=GOLD_TIMEOUT_S)
-    try:
-        conn.execute("PRAGMA query_only = ON")
-        cur = conn.cursor()
-        cur.execute(sql)
-        rows = cur.fetchmany(ROW_CAP + 1)
-        return True, len(rows), None
-    except Exception as e:  # noqa: BLE001
-        return False, None, f"{type(e).__name__}: {str(e)[:200]}"
-    finally:
-        conn.close()
+    res = execute_sql(db_path, sql, timeout_s=GOLD_TIMEOUT_S, max_rows=MAX_ROWS)
+    if not res.ok:
+        return False, None, f"{res.error_type}: {(res.error_msg or '')[:200]}"
+    return True, len(res.rows), None
+
+
+def _safe_extract_zip(zpath: str | Path, dest: Path) -> None:
+    """Extract zip members only if they resolve under ``dest`` (zip-slip safe)."""
+    dest = dest.resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zpath) as zf:
+        for member in zf.infolist():
+            target = (dest / member.filename).resolve()
+            try:
+                target.relative_to(dest)
+            except ValueError as e:
+                raise ValueError(f"unsafe zip member path: {member.filename}") from e
+        zf.extractall(dest)
 
 
 def install_deps(gpu: bool = False) -> None:
@@ -80,8 +85,7 @@ def download_spider(paths: Paths, cfg: dict | None = None) -> None:
         repo, fname, repo_type="dataset", local_dir=str(paths.spider_home)
     )
     print(f"Extracting {zpath}")
-    with zipfile.ZipFile(zpath) as zf:
-        zf.extractall(paths.spider_home)
+    _safe_extract_zip(zpath, paths.spider_home)
     n = sum(1 for p in (data_dir / "database").iterdir() if p.is_dir())
     print(f"OK: {n} DBs, dev={data_dir / 'dev.json'}")
 
@@ -142,7 +146,7 @@ def refresh_slice_and_filter(paths: Paths) -> None:
         "empty_gold_examples": empty[:50],
         "gold_exec_fail_sample": exec_fail[:20],
         "elapsed_s": round(time.time() - t0, 1),
-        "policy": "drop train questions whose gold result is empty",
+        "policy": "drop train questions whose gold result is empty (Approach C hacking guard)",
     }
     (out / "empty_gold_filter_report.json").write_text(
         json.dumps(report, indent=2), encoding="utf-8"
@@ -157,11 +161,11 @@ def refresh_slice_and_filter(paths: Paths) -> None:
     rng.shuffle(indices)
     chosen = sorted(indices[:SLICE_N])
     slice_obj = {
-        "source": "Spider dev (official order)",
+        "source": "Spider dev (official order in T2S_DATA/dev.json)",
         "t2s_data": str(paths.spider_data),
         "seed": SEED,
         "n": SLICE_N,
-        "stratification": "none (hardness labels absent; uniform random)",
+        "stratification": "none (hardness labels absent in package; uniform random)",
         "indices": chosen,
         "ids": [
             {

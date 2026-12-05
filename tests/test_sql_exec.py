@@ -112,3 +112,13 @@ def test_with_select_allowed(db_path: Path) -> None:
     )
     assert res.ok
     assert res.rows == [(1,), (2,)]
+
+
+def test_denied_functions_fail_closed(db_path: Path) -> None:
+    for sql in (
+        "SELECT randomblob(100000000)",
+        "SELECT zeroblob(100000000)",
+    ):
+        res = execute_sql(db_path, sql, timeout_s=PRED_TIMEOUT_S)
+        assert not res.ok, sql
+        assert res.error_type == "not_authorized", (sql, res)

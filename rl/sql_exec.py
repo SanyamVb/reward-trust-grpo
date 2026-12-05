@@ -28,11 +28,21 @@ GOLD_TIMEOUT_S = 10.0
 MAX_ROWS = 10_000
 FLOAT_DECIMALS = 6
 
-_ALLOWED = {
+_ALLOWED_ACTIONS = {
     sqlite3.SQLITE_SELECT,
     sqlite3.SQLITE_READ,
     sqlite3.SQLITE_FUNCTION,
     getattr(sqlite3, "SQLITE_RECURSIVE", 33),
+}
+
+# Deny high-risk funcs that can allocate huge blobs before the timeout fires.
+_DENIED_FUNCTIONS = {
+    "randomblob",
+    "zeroblob",
+    "load_extension",
+    "readfile",
+    "writefile",
+    "eval",
 }
 
 _ORDER_BY_RE = re.compile(r"\bORDER\s+BY\b", re.IGNORECASE)
@@ -51,8 +61,16 @@ class ExecResult:
     elapsed_s: float = 0.0
 
 
-def _authorizer(action: int, *_args: Any) -> int:
-    return sqlite3.SQLITE_OK if action in _ALLOWED else sqlite3.SQLITE_DENY
+def _authorizer(action: int, arg1: Any = None, arg2: Any = None, *_args: Any) -> int:
+    if action == sqlite3.SQLITE_FUNCTION:
+        # CPython/SQLite: function name is often in arg2; some builds use arg1.
+        name = (arg1 or arg2 or "")
+        if isinstance(name, bytes):
+            name = name.decode("utf-8", errors="ignore")
+        if str(name).lower() in _DENIED_FUNCTIONS:
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+    return sqlite3.SQLITE_OK if action in _ALLOWED_ACTIONS else sqlite3.SQLITE_DENY
 
 
 def strip_sql(sql: str) -> str:
