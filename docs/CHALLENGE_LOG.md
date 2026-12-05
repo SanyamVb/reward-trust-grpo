@@ -1,0 +1,107 @@
+# Challenge / observation log — Reward-Trust GRPO
+
+Living log of problems hit while shipping Approach C (ladder reward + GRPO on Spider).  
+C12 gate: ≥5 real challenges with how we diagnosed and fixed them.
+
+**Callers:** human/README (C12); referenced from `docs/TRACKING.md` (C12 row). No code imports this file.  
+**Glob:** no prior `CHALLENGE_LOG.md` / challenge log.  
+**Data:** markdown only; no production fields/dates beyond session notes.  
+**User instruction:** "as it is running, I want you to keep a note of all the problems we're encountering and how we're solving them"
+
+Format per entry: **symptom → cause → fix → lesson**.
+
+---
+
+## C1 — Data / environment
+
+### 1. Empty-gold train questions dilute the ladder
+- **Symptom:** Many Spider train queries return `[]`; a model that emits anything that also returns empty can look “correct” under row-match.
+- **Cause:** Gold emptiness is common (~1616 / 8659 on our package).
+- **Fix:** Empty-gold filter at setup + again when building GRPO rows; report in `data/empty_gold_filter_report.json`. Drop those prompts from RL.
+- **Lesson:** Reward hacking starts in the *data*, not only in the reward function. Guards belong before the first GRPO step.
+
+---
+
+## C2–C3 — Executor / reward
+
+### 2. Bare `extract_sql` truncated at `;` (multi-statement bypass)
+- **Symptom (OCR):** `SELECT …; DROP TABLE …` could parse as only the SELECT, score as valid SQL, and never hit the multi-statement deny.
+- **Cause:** Extractor treated `;` as end-of-statement for bare SELECT paths.
+- **Fix:** Keep the full bare string; let `execute_sql` fail closed on multi-statement. Tests: `test_extract_bare_keeps_multi_statement_tail`, `test_bare_select_then_drop_scores_fail_closed`.
+- **Lesson:** Parser and sandbox must share one threat model. Truncating “for convenience” creates a reward hole.
+
+### 3. `randomblob` / `zeroblob` DoS before timeout
+- **Symptom (OCR):** Huge blob alloc can blow memory/time before the 2s progress-handler interrupt.
+- **Cause:** Authorizer allowed all `SQLITE_FUNCTION`; denied-list never fired correctly — on CPython the function name is often in **arg2**, not arg1.
+- **Fix:** Deny-list (`randomblob`, `zeroblob`, `load_extension`, …); authorizer checks `arg1 or arg2`. Tests: `test_denied_functions_fail_closed`.
+- **Lesson:** Authorizer callbacks are platform-shaped; write a regression that actually calls the dangerous func.
+
+### 4. Zip-slip on Spider download extract
+- **Symptom (OCR):** `ZipFile.extractall` trusts member paths.
+- **Cause:** Untrusted archive layout from HF download.
+- **Fix:** `_safe_extract_zip` — resolve each member under dest or raise.
+- **Lesson:** Even “just a dataset zip” is untrusted input on the reward machine.
+
+---
+
+## C4–C6 — Kaggle smoke (0.5B)
+
+### 5. Kaggle `torchao` too old for transformers
+- **Symptom:** Import / trainer init fails complaining about torchao.
+- **Cause:** Image pins `torchao==0.10`; current transformers want `>=0.16`.
+- **Fix:** `setup --gpu` upgrades `torchao>=0.16.0` after `requirements-kaggle.txt`.
+- **Lesson:** Pin the *hostile* transitive deps in setup, not only the happy-path requirements file.
+
+### 6. `bf16` AMP on Tesla T4 (CC 7.5)
+- **Symptom:** Unsupported bf16 gemm / AMP error on first GRPO smoke step.
+- **Cause:** Trainer defaults / model-card dtype assume Ampere+ (CC ≥ 8).
+- **Fix:** `_amp_flags()` → `fp16` when CC &lt; 8, `bf16` when CC ≥ 8. Smoke C5/C6 green on T4 (~1.1GB peak for 0.5B).
+- **Lesson:** AMP is a *device* property, not a model-card property. Detect CC once and thread it through config + load.
+
+### 7. C6 smoke gate — readable curves, not “accuracy yet”
+- **Observation:** 30 steps, G=4, mean_format≈0.98, mean_ladder≈1.53, peak 1.12GB, ~148s.
+- **Read:** Format nearly saturated early (expected); ladder &gt; 0 means some valid/match signal mixed with −1s. Gate = pipeline + telemetry, not SOTA.
+- **Lesson:** For Approach C, C6 proves the *instrumentation* (reward_log, curves). Claim correctness only after C7–C9 + failure gallery.
+
+---
+
+## C7 — Main 3B QLoRA on T4
+
+### 8. 4-bit default compute dtype is bf16
+- **Symptom:** `NotImplementedError: "_amp_foreach_non_finite_check_and_unscale_cuda" not implemented for 'BFloat16'` after enabling `--main`.
+- **Cause:** `BitsAndBytesConfig(load_in_4bit=True)` defaults compute to bf16; GradScaler path assumes fp16 tensors on T4.
+- **Fix (partial):** Pin `bnb_4bit_compute_dtype=torch.float16` (and model dtype) when CC &lt; 8.
+- **Lesson:** QLoRA “just works” docs assume A100-class defaults. On T4 every dtype knob must be explicit.
+
+### 9. TRL still casts QLoRA adapters to bf16 under `fp16=True`
+- **Symptom:** Same GradScaler error *after* fix #8. Log showed `AMP: fp16` and `compute_dtype=torch.float16`; reward_batch#0 scored; crash at `clip_grad_norm` → `unscale_`.
+- **Cause:** Older TRL QLoRA path cast adapters to bf16 regardless of `fp16` (upstream later fixed to cast only when `bf16=True`). PEFT/model-card `torch_dtype=bfloat16` made it worse.
+- **Fix:**
+  1. Wrap LoRA ourselves (`prepare_model_for_kbit_training` + `get_peft_model`); cast trainable → **fp32**.
+  2. Do **not** pass `peft_config` into `GRPOTrainer` (avoids TRL re-cast).
+  3. On CC &lt; 8 **and** 4-bit: set `fp16=False, bf16=False` (no GradScaler); bnb already computes in fp16.
+- **Lesson:** Forward succeeding + reward logging is not “training works.” The first optimizer step is a separate gate. Prefer owning the PEFT wrap on hostile stacks.
+
+---
+
+## Open / watch while C7 runs
+
+| Watch | Why it matters for Approach C |
+|---|---|
+| Tied-group rate in reward batches | All-equal rewards → zero advantage; log it |
+| mean_format → 1.0 while mean_match flat | Format saturates first; ladder can lie |
+| Valid-wrong (ladder 0) rising without match | Known ladder risk (silent wrong &gt; crash) |
+| Peak VRAM / step time on 3B G=8 | Budget honesty for C8 matched ablation |
+| Whether loss ↓ without held-out EX ↑ | Core “reward vs trust” question → C9 gallery |
+
+---
+
+## Ops notes (not “challenges” but keep)
+
+- Public commits: strip Cursor `Co-authored-by` trailers (wrapper injects them).
+- CLI: `--smoke` / `--main` mutually exclusive; default remains smoke when neither set.
+- Gold filter in setup now uses the same `execute_sql` as reward (one sandbox).
+
+---
+
+*Last updated: 2026-12-05 — C7 re-run in flight after challenge #9 fix.*

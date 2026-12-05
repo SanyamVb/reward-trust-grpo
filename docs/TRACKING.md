@@ -10,13 +10,13 @@ Rule: one chunk → gate → next. Do not start the next chunk until the current
 | C3 Reward | done | 8 hand scores + advantage test | 14/14 with C2; `rl/reward.py`; adv≈[-0.59,-0.59,-0.30,1.49] |
 | C4 Model load | done | one greedy completion | Kaggle: `run.py c4 --smoke` OK 2026-12-05 |
 | C5 One GRPO step | done | 1 step; VRAM; reward logs | Kaggle smoke OK 2026-12-05 (fp16 on T4) |
-| C6 Short RL | doing | ~30 steps; curves readable | `train --mode short`; verify on Kaggle |
+| C6 Short RL | done | ~30 steps; curves readable | Kaggle smoke 30 steps; mean_ladder≈1.53; peak 1.12GB T4; 148s |
 | C7 Main RL | todo | budgeted 3B run + checkpoints | |
 | C8 Ablation | todo | ladder vs binary+format matched budget | |
 | C9 Eval | todo | before/after + failure gallery draft | |
 | C10 Stack #2 | todo | Unsloth; Fireworks only if gate | $500 Fireworks credits |
 | C11 Training-free | todo | schema trim and/or error retry | |
-| C12 README + challenge log | todo | stranger can re-run; ≥5 challenges | |
+| C12 README + challenge log | doing | stranger can re-run; ≥5 challenges | Living log: `docs/CHALLENGE_LOG.md` (9 entries; grow through C7–C9) |
 
 ## Repo checklist (C0) — filled from public GitHub 2026-12-05
 
@@ -75,4 +75,4 @@ Clone: `vendor/Text-to-SQL-Finetune/` (MIT LICENSE verified).
 - Notebook: `notebooks/kaggle.ipynb`
 - Vendor Lawson nested `.git` removed (source vendored under `vendor/`)
 
-C5 verified on Kaggle. C6 landed: `python run.py train --mode short` → `outputs/c6_short_smoke/` (curves.json/png, adapter). Mark done after Kaggle run.
+C5 verified on Kaggle. C6 verified 2026-12-05: `outputs/c6_short_smoke/` — 30 steps, G=4, mean_format≈0.98, mean_ladder≈1.53, peak_gpu=1.12GB T4, train_loss≈0.081. C7 in flight (3B QLoRA; T4 dtype/GradScaler fixes in challenge log #8–#9). Challenge log: `docs/CHALLENGE_LOG.md`.
