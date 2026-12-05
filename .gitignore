@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local / agent junk
+.gstack/
+.gstack-*.txt
+.ruvector/
+ruvector.db
+.cursor/
+
+# Runtime outputs (Kaggle / local)
+outputs/
+artifacts/
+*.pt
+*.bin
+*.safetensors
+adapters/
+wandb/
+runs/
+
+# Large Spider package (downloaded by `python run.py setup`)
+/t2s-data/
+data/database/
+data.zip
+
+# OS
+.DS_Store
+*.swp

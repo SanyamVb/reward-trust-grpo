@@ -1,0 +1,27 @@
+# Default config — paths are resolved in rl/paths.py (local vs Kaggle).
+
+project: reward-trust-grpo
+
+model:
+  smoke: Qwen/Qwen2.5-Coder-0.5B-Instruct
+  main: Qwen/Qwen2.5-Coder-3B-Instruct
+  dtype: bfloat16
+  load_in_4bit: true
+  max_new_tokens: 192
+
+data:
+  slice_file: data/slice_300.json
+  spider_hf_repo: SALT-NLP/spider_VALUE
+  spider_hf_file: data.zip
+  empty_gold_report: data/empty_gold_filter_report.json
+
+grpo:
+  group_size: 8
+  lora_r: 32
+  max_prompt_tokens: 1024
+  max_completion_tokens: 256
+  pred_timeout_s: 2.0
+  gold_timeout_s: 10.0
+
+reward:
+  mode: ladder  # ladder | binary_format

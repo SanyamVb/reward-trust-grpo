@@ -1,0 +1,2111 @@
+{
+  "source": "Spider dev (official order in T2S_DATA/dev.json)",
+  "t2s_data": "/Users/sanyamv/t2s-data/data",
+  "seed": 42,
+  "n": 300,
+  "stratification": "none (hardness labels absent in package; uniform random)",
+  "indices": [
+    1,
+    4,
+    5,
+    16,
+    17,
+    18,
+    20,
+    26,
+    29,
+    30,
+    33,
+    34,
+    38,
+    49,
+    50,
+    53,
+    56,
+    64,
+    66,
+    76,
+    79,
+    85,
+    88,
+    91,
+    92,
+    97,
+    113,
+    116,
+    119,
+    121,
+    129,
+    136,
+    138,
+    144,
+    147,
+    148,
+    149,
+    150,
+    157,
+    173,
+    174,
+    176,
+    177,
+    179,
+    184,
+    185,
+    188,
+    189,
+    191,
+    192,
+    193,
+    195,
+    198,
+    200,
+    202,
+    210,
+    211,
+    213,
+    221,
+    229,
+    231,
+    232,
+    236,
+    241,
+    247,
+    251,
+    256,
+    262,
+    264,
+    272,
+    281,
+    282,
+    287,
+    289,
+    290,
+    293,
+    295,
+    297,
+    298,
+    301,
+    302,
+    311,
+    318,
+    325,
+    327,
+    328,
+    329,
+    333,
+    334,
+    342,
+    349,
+    350,
+    354,
+    355,
+    360,
+    361,
+    364,
+    365,
+    369,
+    372,
+    374,
+    375,
+    380,
+    381,
+    385,
+    386,
+    392,
+    395,
+    396,
+    397,
+    398,
+    400,
+    401,
+    411,
+    415,
+    417,
+    423,
+    427,
+    430,
+    435,
+    436,
+    439,
+    443,
+    447,
+    449,
+    450,
+    451,
+    455,
+    456,
+    461,
+    463,
+    466,
+    472,
+    475,
+    476,
+    477,
+    480,
+    482,
+    487,
+    493,
+    495,
+    496,
+    499,
+    509,
+    510,
+    522,
+    523,
+    525,
+    531,
+    533,
+    534,
+    536,
+    547,
+    557,
+    560,
+    571,
+    573,
+    575,
+    579,
+    581,
+    582,
+    585,
+    586,
+    587,
+    594,
+    595,
+    596,
+    604,
+    605,
+    611,
+    612,
+    615,
+    624,
+    628,
+    630,
+    635,
+    636,
+    637,
+    638,
+    639,
+    648,
+    649,
+    651,
+    659,
+    660,
+    664,
+    666,
+    668,
+    670,
+    672,
+    676,
+    678,
+    679,
+    680,
+    683,
+    684,
+    688,
+    690,
+    692,
+    693,
+    694,
+    697,
+    700,
+    702,
+    703,
+    708,
+    709,
+    715,
+    716,
+    723,
+    727,
+    732,
+    741,
+    744,
+    745,
+    751,
+    755,
+    756,
+    759,
+    761,
+    767,
+    770,
+    775,
+    779,
+    785,
+    790,
+    792,
+    793,
+    799,
+    800,
+    801,
+    806,
+    807,
+    808,
+    809,
+    810,
+    812,
+    813,
+    814,
+    816,
+    818,
+    819,
+    827,
+    829,
+    830,
+    831,
+    832,
+    834,
+    839,
+    843,
+    846,
+    848,
+    855,
+    856,
+    858,
+    877,
+    878,
+    881,
+    889,
+    893,
+    899,
+    900,
+    903,
+    904,
+    907,
+    908,
+    915,
+    918,
+    919,
+    922,
+    923,
+    924,
+    932,
+    933,
+    935,
+    936,
+    942,
+    946,
+    949,
+    950,
+    951,
+    952,
+    954,
+    960,
+    966,
+    978,
+    983,
+    990,
+    992,
+    993,
+    999,
+    1003,
+    1005,
+    1007,
+    1017,
+    1018,
+    1023,
+    1025,
+    1026,
+    1029
+  ],
+  "ids": [
+    {
+      "index": 1,
+      "db_id": "concert_singer",
+      "question": "What is the total number of singers?",
+      "query": "SELECT count(*) FROM singer"
+    },
+    {
+      "index": 4,
+      "db_id": "concert_singer",
+      "question": "What is the average, minimum, and maximum age of all singers from France?",
+      "query": "SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'"
+    },
+    {
+      "index": 5,
+      "db_id": "concert_singer",
+      "question": "What is the average, minimum, and maximum age for all French singers?",
+      "query": "SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'"
+    },
+    {
+      "index": 16,
+      "db_id": "concert_singer",
+      "question": "What is the maximum capacity and the average of all stadiums ?",
+      "query": "select max(capacity), average from stadium"
+    },
+    {
+      "index": 17,
+      "db_id": "concert_singer",
+      "question": "What is the average and maximum capacities for all stadiums ?",
+      "query": "select avg(capacity) ,  max(capacity) from stadium"
+    },
+    {
+      "index": 18,
+      "db_id": "concert_singer",
+      "question": "What is the name and capacity for the stadium with highest average attendance?",
+      "query": "SELECT name ,  capacity FROM stadium ORDER BY average DESC LIMIT 1"
+    },
+    {
+      "index": 20,
+      "db_id": "concert_singer",
+      "question": "How many concerts are there in year 2014 or 2015?",
+      "query": "SELECT count(*) FROM concert WHERE YEAR  =  2014 OR YEAR  =  2015"
+    },
+    {
+      "index": 26,
+      "db_id": "concert_singer",
+      "question": "Which year has most number of concerts?",
+      "query": "SELECT YEAR FROM concert GROUP BY YEAR ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 29,
+      "db_id": "concert_singer",
+      "question": "What are the names of the stadiums without any concerts?",
+      "query": "SELECT name FROM stadium WHERE stadium_id NOT IN (SELECT stadium_id FROM concert)"
+    },
+    {
+      "index": 30,
+      "db_id": "concert_singer",
+      "question": "Show countries where a singer above age 40 and a singer below 30 are from.",
+      "query": "SELECT country FROM singer WHERE age  >  40 INTERSECT SELECT country FROM singer WHERE age  <  30"
+    },
+    {
+      "index": 33,
+      "db_id": "concert_singer",
+      "question": "Show the name and theme for all concerts and the number of singers in each concert.",
+      "query": "SELECT T2.concert_name ,  T2.theme ,  count(*) FROM singer_in_concert AS T1 JOIN concert AS T2 ON T1.concert_id  =  T2.concert_id GROUP BY T2.concert_id"
+    },
+    {
+      "index": 34,
+      "db_id": "concert_singer",
+      "question": "What are the names , themes , and number of singers for every concert ?",
+      "query": "select t2.concert_name ,  t2.theme ,  count(*) from singer_in_concert as t1 join concert as t2 on t1.concert_id  =  t2.concert_id group by t2.concert_id"
+    },
+    {
+      "index": 38,
+      "db_id": "concert_singer",
+      "question": "What are the names of the singers who performed in a concert in 2014?",
+      "query": "SELECT T2.name FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id JOIN concert AS T3 ON T1.concert_id  =  T3.concert_id WHERE T3.year  =  2014"
+    },
+    {
+      "index": 49,
+      "db_id": "pets_1",
+      "question": "Find the maximum weight for each type of pet. List the maximum weight and pet type.",
+      "query": "SELECT max(weight) ,  petType FROM pets GROUP BY petType"
+    },
+    {
+      "index": 50,
+      "db_id": "pets_1",
+      "question": "List the maximum weight and type for each type of pet.",
+      "query": "SELECT max(weight) ,  petType FROM pets GROUP BY petType"
+    },
+    {
+      "index": 53,
+      "db_id": "pets_1",
+      "question": "Find the number of dog pets that are raised by female students (with sex F).",
+      "query": "SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T2.petid  =  T3.petid WHERE T1.sex  =  'F' AND T3.pettype  =  'dog'"
+    },
+    {
+      "index": 56,
+      "db_id": "pets_1",
+      "question": "How many different types of pet are there?",
+      "query": "SELECT count(DISTINCT pettype) FROM pets"
+    },
+    {
+      "index": 64,
+      "db_id": "pets_1",
+      "question": "What are the ids of the students who do not own cats as pets?",
+      "query": "SELECT stuid FROM student EXCEPT SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat'"
+    },
+    {
+      "index": 66,
+      "db_id": "pets_1",
+      "question": "What is the first name of every student who has a dog but does not have a cat?",
+      "query": "SELECT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'dog' AND T1.stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')"
+    },
+    {
+      "index": 76,
+      "db_id": "pets_1",
+      "question": "What are the different first names and ages of the students who do have pets?",
+      "query": "SELECT DISTINCT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid"
+    },
+    {
+      "index": 79,
+      "db_id": "pets_1",
+      "question": "Find the number of pets for each student who has any pet and student id.",
+      "query": "SELECT count(*) ,  T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid GROUP BY T1.stuid"
+    },
+    {
+      "index": 85,
+      "db_id": "pets_1",
+      "question": "Find the average age of students who do not have any pet .",
+      "query": "select avg(age) from student where stuid not in (select stuid from has_pet)"
+    },
+    {
+      "index": 88,
+      "db_id": "car_1",
+      "question": "What is the number of continents?",
+      "query": "SELECT count(*) FROM CONTINENTS;"
+    },
+    {
+      "index": 91,
+      "db_id": "car_1",
+      "question": "How many countries are listed?",
+      "query": "SELECT count(*) FROM COUNTRIES;"
+    },
+    {
+      "index": 92,
+      "db_id": "car_1",
+      "question": "How many countries exist?",
+      "query": "SELECT count(*) FROM COUNTRIES;"
+    },
+    {
+      "index": 97,
+      "db_id": "car_1",
+      "question": "Find the model of the car whose weight is below the average weight.",
+      "query": "SELECT T1.model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id WHERE T2.Weight  <  (SELECT avg(Weight) FROM CARS_DATA)"
+    },
+    {
+      "index": 113,
+      "db_id": "car_1",
+      "question": "How many car makers are there in france?",
+      "query": "SELECT count(*) FROM CAR_MAKERS AS T1 JOIN COUNTRIES AS T2 ON T1.Country  =  T2.CountryId WHERE T2.CountryName  =  'france';"
+    },
+    {
+      "index": 116,
+      "db_id": "car_1",
+      "question": "What is the count of the car models produced in the United States?",
+      "query": "SELECT count(*) FROM MODEL_LIST AS T1 JOIN CAR_MAKERS AS T2 ON T1.Maker  =  T2.Id JOIN COUNTRIES AS T3 ON T2.Country  =  T3.CountryId WHERE T3.CountryName  =  'usa';"
+    },
+    {
+      "index": 119,
+      "db_id": "car_1",
+      "question": "What is the smallest weight of the car produced with 8 cylinders on 1974 ?",
+      "query": "select min(weight) from cars_data where cylinders  =  8 and year  =  1974"
+    },
+    {
+      "index": 121,
+      "db_id": "car_1",
+      "question": "What are all the makers and models?",
+      "query": "SELECT Maker ,  Model FROM MODEL_LIST;"
+    },
+    {
+      "index": 129,
+      "db_id": "car_1",
+      "question": "Which countries in europe have at least 3 car manufacturers?",
+      "query": "SELECT T1.CountryName FROM COUNTRIES AS T1 JOIN CONTINENTS AS T2 ON T1.Continent  =  T2.ContId JOIN CAR_MAKERS AS T3 ON T1.CountryId  =  T3.Country WHERE T2.Continent  =  'europe' GROUP BY T1.CountryName HAVING count(*)  >=  3;"
+    },
+    {
+      "index": 136,
+      "db_id": "car_1",
+      "question": "What is the average horsepower for all cars produced before 1980 ?",
+      "query": "select avg(horsepower) from cars_data where year  <  1980;"
+    },
+    {
+      "index": 138,
+      "db_id": "car_1",
+      "question": "What is the average edispl for all volvos?",
+      "query": "SELECT avg(T2.edispl) FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id WHERE T1.Model  =  'volvo';"
+    },
+    {
+      "index": 144,
+      "db_id": "car_1",
+      "question": "What is the number of cars with more than 4 cylinders?",
+      "query": "SELECT count(*) FROM CARS_DATA WHERE Cylinders  >  4;"
+    },
+    {
+      "index": 147,
+      "db_id": "car_1",
+      "question": "How many car models were produced by the maker with full name American Motor Company?",
+      "query": "SELECT count(*) FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker WHERE T1.FullName  =  'American Motor Company';"
+    },
+    {
+      "index": 148,
+      "db_id": "car_1",
+      "question": "What is the number of car models created by the car maker American Motor Company?",
+      "query": "SELECT count(*) FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker WHERE T1.FullName  =  'American Motor Company';"
+    },
+    {
+      "index": 149,
+      "db_id": "car_1",
+      "question": "Which makers designed more than 3 car models? List full name and the id.",
+      "query": "SELECT T1.FullName ,  T1.Id FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker GROUP BY T1.Id HAVING count(*)  >  3;"
+    },
+    {
+      "index": 150,
+      "db_id": "car_1",
+      "question": "What are the names and ids of all makers with more than 3 models?",
+      "query": "SELECT T1.FullName ,  T1.Id FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker GROUP BY T1.Id HAVING count(*)  >  3;"
+    },
+    {
+      "index": 157,
+      "db_id": "car_1",
+      "question": "For model volvo, how many cylinders does the car with the least accelerate have?",
+      "query": "SELECT T1.cylinders FROM CARS_DATA AS T1 JOIN CAR_NAMES AS T2 ON T1.Id  =  T2.MakeId WHERE T2.Model  =  'volvo' ORDER BY T1.accelerate ASC LIMIT 1;"
+    },
+    {
+      "index": 173,
+      "db_id": "car_1",
+      "question": "What are the name of the countries where there is not a single car maker?",
+      "query": "SELECT CountryName FROM countries EXCEPT SELECT T1.CountryName FROM countries AS T1 JOIN CAR_MAKERS AS T2 ON T1.countryId  =  T2.Country;"
+    },
+    {
+      "index": 174,
+      "db_id": "car_1",
+      "question": "What are the names of the countries with no car makers?",
+      "query": "SELECT CountryName FROM countries EXCEPT SELECT T1.CountryName FROM countries AS T1 JOIN CAR_MAKERS AS T2 ON T1.countryId  =  T2.Country;"
+    },
+    {
+      "index": 176,
+      "db_id": "car_1",
+      "question": "What are the ids and makers of all car makers that produce at least 2 models and make more than 3 cars?",
+      "query": "SELECT T1.Id ,  T1.Maker FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker GROUP BY T1.Id HAVING count(*)  >=  2 INTERSECT SELECT T1.Id ,  T1.Maker FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker JOIN CAR_NAMES AS T3 ON T2.model  =  T3.model GROUP BY T1.Id HAVING count(*)  >  3;"
+    },
+    {
+      "index": 177,
+      "db_id": "car_1",
+      "question": "What are the id and names of the countries which have more than 3 car makers or produce the 'fiat' model?",
+      "query": "SELECT T1.countryId ,  T1.CountryName FROM Countries AS T1 JOIN CAR_MAKERS AS T2 ON T1.CountryId  =  T2.Country GROUP BY T1.countryId HAVING count(*)  >  3 UNION SELECT T1.countryId ,  T1.CountryName FROM Countries AS T1 JOIN CAR_MAKERS AS T2 ON T1.CountryId  =  T2.Country JOIN MODEL_LIST AS T3 ON T2.Id  =  T3.Maker WHERE T3.Model  =  'fiat';"
+    },
+    {
+      "index": 179,
+      "db_id": "flight_2",
+      "question": "Which country does Airline \"JetBlue Airways\" belong to?",
+      "query": "SELECT Country FROM AIRLINES WHERE Airline  =  \"JetBlue Airways\""
+    },
+    {
+      "index": 184,
+      "db_id": "flight_2",
+      "question": "What are the airline names and abbreviations for airlines in the USA?",
+      "query": "SELECT Airline ,  Abbreviation FROM AIRLINES WHERE Country  =  \"USA\""
+    },
+    {
+      "index": 185,
+      "db_id": "flight_2",
+      "question": "List the airport code and name in the city of Anthony.",
+      "query": "SELECT AirportCode ,  AirportName FROM AIRPORTS WHERE city  =  \"Anthony\""
+    },
+    {
+      "index": 188,
+      "db_id": "flight_2",
+      "question": "What is the total number of airlines?",
+      "query": "SELECT count(*) FROM AIRLINES"
+    },
+    {
+      "index": 189,
+      "db_id": "flight_2",
+      "question": "How many airports do we have?",
+      "query": "SELECT count(*) FROM AIRPORTS"
+    },
+    {
+      "index": 191,
+      "db_id": "flight_2",
+      "question": "How many flights do we have?",
+      "query": "SELECT count(*) FROM FLIGHTS"
+    },
+    {
+      "index": 192,
+      "db_id": "flight_2",
+      "question": "Return the number of flights.",
+      "query": "SELECT count(*) FROM FLIGHTS"
+    },
+    {
+      "index": 193,
+      "db_id": "flight_2",
+      "question": "Which airline has abbreviation 'UAL'?",
+      "query": "SELECT Airline FROM AIRLINES WHERE Abbreviation  =  \"UAL\""
+    },
+    {
+      "index": 195,
+      "db_id": "flight_2",
+      "question": "How many airlines are from USA?",
+      "query": "SELECT count(*) FROM AIRLINES WHERE Country  =  \"USA\""
+    },
+    {
+      "index": 198,
+      "db_id": "flight_2",
+      "question": "Give the city and country for the Alton airport.",
+      "query": "SELECT City ,  Country FROM AIRPORTS WHERE AirportName  =  \"Alton\""
+    },
+    {
+      "index": 200,
+      "db_id": "flight_2",
+      "question": "Return the name of the airport with code 'AKO'.",
+      "query": "SELECT AirportName FROM AIRPORTS WHERE AirportCode  =  \"AKO\""
+    },
+    {
+      "index": 202,
+      "db_id": "flight_2",
+      "question": "What are the names of airports in Aberdeen?",
+      "query": "SELECT AirportName FROM AIRPORTS WHERE City = \"Aberdeen\""
+    },
+    {
+      "index": 210,
+      "db_id": "flight_2",
+      "question": "Return the number of flights arriving in Aberdeen.",
+      "query": "SELECT count(*) FROM FLIGHTS AS T1 JOIN AIRPORTS AS T2 ON T1.DestAirport  =  T2.AirportCode WHERE T2.City  =  \"Aberdeen\""
+    },
+    {
+      "index": 211,
+      "db_id": "flight_2",
+      "question": "How many flights depart from City 'Aberdeen' and have destination City 'Ashley'?",
+      "query": "SELECT count(*) FROM FLIGHTS AS T1 JOIN AIRPORTS AS T2 ON T1.DestAirport  =  T2.AirportCode JOIN AIRPORTS AS T3 ON T1.SourceAirport  =  T3.AirportCode WHERE T2.City  =  \"Ashley\" AND T3.City  =  \"Aberdeen\""
+    },
+    {
+      "index": 213,
+      "db_id": "flight_2",
+      "question": "How many flights does airline 'JetBlue Airways' have?",
+      "query": "SELECT count(*) FROM FLIGHTS AS T1 JOIN AIRLINES AS T2 ON T1.Airline  =  T2.uid WHERE T2.Airline = \"JetBlue Airways\""
+    },
+    {
+      "index": 221,
+      "db_id": "flight_2",
+      "question": "Which city has most number of arriving flights?",
+      "query": "SELECT T1.City FROM AIRPORTS AS T1 JOIN FLIGHTS AS T2 ON T1.AirportCode  =  T2.DestAirport GROUP BY T1.City ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 229,
+      "db_id": "flight_2",
+      "question": "Which airline has most number of flights?",
+      "query": "SELECT T1.Airline FROM AIRLINES AS T1 JOIN FLIGHTS AS T2 ON T1.uid  =  T2.Airline GROUP BY T1.Airline ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 231,
+      "db_id": "flight_2",
+      "question": "Find the abbreviation and country of the airline that has fewest number of flights?",
+      "query": "SELECT T1.Abbreviation ,  T1.Country FROM AIRLINES AS T1 JOIN FLIGHTS AS T2 ON T1.uid  =  T2.Airline GROUP BY T1.Airline ORDER BY count(*) LIMIT 1"
+    },
+    {
+      "index": 232,
+      "db_id": "flight_2",
+      "question": "What is the abbreviation of the airilne has the fewest flights and what country is it in?",
+      "query": "SELECT T1.Abbreviation ,  T1.Country FROM AIRLINES AS T1 JOIN FLIGHTS AS T2 ON T1.uid  =  T2.Airline GROUP BY T1.Airline ORDER BY count(*) LIMIT 1"
+    },
+    {
+      "index": 236,
+      "db_id": "flight_2",
+      "question": "Which airlines have a flight with destination airport AHD?",
+      "query": "SELECT T1.Airline FROM AIRLINES AS T1 JOIN FLIGHTS AS T2 ON T1.uid  =  T2.Airline WHERE T2.DestAirport  =  \"AHD\""
+    },
+    {
+      "index": 241,
+      "db_id": "flight_2",
+      "question": "Find all airlines that have at least 10 flights.",
+      "query": "SELECT T1.Airline FROM AIRLINES AS T1 JOIN FLIGHTS AS T2 ON T1.uid  =  T2.Airline GROUP BY T1.Airline HAVING count(*)  >  10"
+    },
+    {
+      "index": 247,
+      "db_id": "flight_2",
+      "question": "What are flight numbers of flights departing from Airport \"APG\"?",
+      "query": "SELECT FlightNo FROM FLIGHTS WHERE SourceAirport  =  \"APG\""
+    },
+    {
+      "index": 251,
+      "db_id": "flight_2",
+      "question": "What are flight numbers of flights departing from City \"Aberdeen \"?",
+      "query": "SELECT T1.FlightNo FROM FLIGHTS AS T1 JOIN AIRPORTS AS T2 ON T1.SourceAirport   =  T2.AirportCode WHERE T2.City  =  \"Aberdeen\""
+    },
+    {
+      "index": 256,
+      "db_id": "flight_2",
+      "question": "How many flights land in Aberdeen or Abilene?",
+      "query": "SELECT count(*) FROM Flights AS T1 JOIN Airports AS T2 ON T1.DestAirport  =  T2.AirportCode WHERE T2.city  =  \"Aberdeen\" OR T2.city  =  \"Abilene\""
+    },
+    {
+      "index": 262,
+      "db_id": "employee_hire_evaluation",
+      "question": "List the names of employees and sort in ascending order of age.",
+      "query": "SELECT name FROM employee ORDER BY age"
+    },
+    {
+      "index": 264,
+      "db_id": "employee_hire_evaluation",
+      "question": "Count the number of employees for each city.",
+      "query": "SELECT count(*) ,  city FROM employee GROUP BY city"
+    },
+    {
+      "index": 272,
+      "db_id": "employee_hire_evaluation",
+      "question": "What are the minimum and maximum number of products across all the shops?",
+      "query": "SELECT min(Number_products) ,  max(Number_products) FROM shop"
+    },
+    {
+      "index": 281,
+      "db_id": "employee_hire_evaluation",
+      "question": "Find the names of employees who never won any award in the evaluation.",
+      "query": "SELECT name FROM employee WHERE Employee_ID NOT IN (SELECT Employee_ID FROM evaluation)"
+    },
+    {
+      "index": 282,
+      "db_id": "employee_hire_evaluation",
+      "question": "What are the names of the employees who never received any evaluation?",
+      "query": "SELECT name FROM employee WHERE Employee_ID NOT IN (SELECT Employee_ID FROM evaluation)"
+    },
+    {
+      "index": 287,
+      "db_id": "employee_hire_evaluation",
+      "question": "Find the number of employees hired in each shop; show the shop name as well.",
+      "query": "SELECT count(*) ,  t2.name FROM hiring AS t1 JOIN shop AS t2 ON t1.shop_id  =  t2.shop_id GROUP BY t2.name"
+    },
+    {
+      "index": 289,
+      "db_id": "employee_hire_evaluation",
+      "question": "What is total bonus given in all evaluations?",
+      "query": "SELECT sum(bonus) FROM evaluation"
+    },
+    {
+      "index": 290,
+      "db_id": "employee_hire_evaluation",
+      "question": "Find the total amount of bonus given in all the evaluations.",
+      "query": "SELECT sum(bonus) FROM evaluation"
+    },
+    {
+      "index": 293,
+      "db_id": "employee_hire_evaluation",
+      "question": "Which district has both stores with less than 3000 products and stores with more than 10000 products?",
+      "query": "SELECT district FROM shop WHERE Number_products  <  3000 INTERSECT SELECT district FROM shop WHERE Number_products  >  10000"
+    },
+    {
+      "index": 295,
+      "db_id": "employee_hire_evaluation",
+      "question": "How many different store locations are there?",
+      "query": "SELECT count(DISTINCT LOCATION) FROM shop"
+    },
+    {
+      "index": 297,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "How many documents do we have?",
+      "query": "SELECT count(*) FROM Documents"
+    },
+    {
+      "index": 298,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Count the number of documents.",
+      "query": "SELECT count(*) FROM Documents"
+    },
+    {
+      "index": 301,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What is the document name and template id for document with description with the letter 'w' in it?",
+      "query": "SELECT document_name ,  template_id FROM Documents WHERE Document_Description LIKE \"%w%\""
+    },
+    {
+      "index": 302,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Return the names and template ids for documents that contain the letter w in their description.",
+      "query": "SELECT document_name ,  template_id FROM Documents WHERE Document_Description LIKE \"%w%\""
+    },
+    {
+      "index": 311,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What is the id and type code for the template used by the most documents?",
+      "query": "SELECT T1.template_id ,  T2.Template_Type_Code FROM Documents AS T1 JOIN Templates AS T2 ON T1.template_id  =  T2.template_id GROUP BY T1.template_id ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 318,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Count the number of templates.",
+      "query": "SELECT count(*) FROM Templates"
+    },
+    {
+      "index": 325,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "How many templates have template type code CV?",
+      "query": "SELECT count(*) FROM Templates WHERE template_type_code  =  \"CV\""
+    },
+    {
+      "index": 327,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What is the version number and template type code for the template with version number later than 5?",
+      "query": "SELECT version_number ,  template_type_code FROM Templates WHERE version_number  >  5"
+    },
+    {
+      "index": 328,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Return the version numbers and template type codes of templates with a version number greater than 5.",
+      "query": "SELECT version_number ,  template_type_code FROM Templates WHERE version_number  >  5"
+    },
+    {
+      "index": 329,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Show all template type codes and number of templates for each.",
+      "query": "SELECT template_type_code ,  count(*) FROM Templates GROUP BY template_type_code"
+    },
+    {
+      "index": 333,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Show all template type codes with less than three templates.",
+      "query": "SELECT template_type_code FROM Templates GROUP BY template_type_code HAVING count(*)  <  3"
+    },
+    {
+      "index": 334,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What are the codes of template types that have fewer than 3 templates?",
+      "query": "SELECT template_type_code FROM Templates GROUP BY template_type_code HAVING count(*)  <  3"
+    },
+    {
+      "index": 342,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What are the different template type codes, and how many documents use each type?",
+      "query": "SELECT T1.template_type_code ,  count(*) FROM Templates AS T1 JOIN Documents AS T2 ON T1.template_id  =  T2.template_id GROUP BY T1.template_type_code"
+    },
+    {
+      "index": 349,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What is the template type descriptions for template type code \"AD\".",
+      "query": "SELECT template_type_description FROM Ref_template_types WHERE template_type_code  =  \"AD\""
+    },
+    {
+      "index": 350,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Return the template type description of the template type with the code AD.",
+      "query": "SELECT template_type_description FROM Ref_template_types WHERE template_type_code  =  \"AD\""
+    },
+    {
+      "index": 354,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Return the different descriptions for templates that have been used in a document.",
+      "query": "SELECT DISTINCT T1.template_type_description FROM Ref_template_types AS T1 JOIN Templates AS T2 ON T1.template_type_code  = T2.template_type_code JOIN Documents AS T3 ON T2.Template_ID  =  T3.template_ID"
+    },
+    {
+      "index": 355,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What are the template ids with template type description \"Presentation\".",
+      "query": "SELECT T2.template_id FROM Ref_template_types AS T1 JOIN Templates AS T2 ON T1.template_type_code  = T2.template_type_code WHERE T1.template_type_description  =  \"Presentation\""
+    },
+    {
+      "index": 360,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Count the number of paragraphs in the document named 'Summer Show'.",
+      "query": "SELECT count(*) FROM Paragraphs AS T1 JOIN Documents AS T2 ON T1.document_ID  =  T2.document_ID WHERE T2.document_name  =  'Summer Show'"
+    },
+    {
+      "index": 361,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Show paragraph details for paragraph with text 'Korea ' .",
+      "query": "select other_details from paragraphs where paragraph_text like 'korea'"
+    },
+    {
+      "index": 364,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What are the ids and texts of paragraphs in the document titled 'Welcome to NY'?",
+      "query": "SELECT T1.paragraph_id ,   T1.paragraph_text FROM Paragraphs AS T1 JOIN Documents AS T2 ON T1.document_id  =  T2.document_id WHERE T2.Document_Name  =  'Welcome to NY'"
+    },
+    {
+      "index": 365,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Show all paragraph texts for the document \"Customer reviews\".",
+      "query": "SELECT T1.paragraph_text FROM Paragraphs AS T1 JOIN Documents AS T2 ON T1.document_id  =  T2.document_id WHERE T2.document_name  =  \"Customer reviews\""
+    },
+    {
+      "index": 369,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Show all document ids, names and the number of paragraphs in each document.",
+      "query": "SELECT T1.document_id ,  T2.document_name ,  count(*) FROM Paragraphs AS T1 JOIN Documents AS T2 ON T1.document_id  =  T2.document_id GROUP BY T1.document_id"
+    },
+    {
+      "index": 372,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What are the ids of documents that have 2 or more paragraphs?",
+      "query": "SELECT document_id FROM Paragraphs GROUP BY document_id HAVING count(*)  >=  2"
+    },
+    {
+      "index": 374,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "Return the id and name of the document with the most paragraphs.",
+      "query": "SELECT T1.document_id ,  T2.document_name FROM Paragraphs AS T1 JOIN Documents AS T2 ON T1.document_id  =  T2.document_id GROUP BY T1.document_id ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 375,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What is the document id with least number of paragraphs?",
+      "query": "SELECT document_id FROM Paragraphs GROUP BY document_id ORDER BY count(*) ASC LIMIT 1"
+    },
+    {
+      "index": 380,
+      "db_id": "cre_Doc_Template_Mgt",
+      "question": "What are the ids of documents that contain the paragraph text 'Brazil' and 'Ireland'?",
+      "query": "SELECT document_id FROM Paragraphs WHERE paragraph_text  =  'Brazil' INTERSECT SELECT document_id FROM Paragraphs WHERE paragraph_text  =  'Ireland'"
+    },
+    {
+      "index": 381,
+      "db_id": "course_teach",
+      "question": "How many teachers are there?",
+      "query": "SELECT count(*) FROM teacher"
+    },
+    {
+      "index": 385,
+      "db_id": "course_teach",
+      "question": "What are the age and hometown of teachers?",
+      "query": "SELECT Age ,  Hometown FROM teacher"
+    },
+    {
+      "index": 386,
+      "db_id": "course_teach",
+      "question": "What is the age and hometown of every teacher?",
+      "query": "SELECT Age ,  Hometown FROM teacher"
+    },
+    {
+      "index": 392,
+      "db_id": "course_teach",
+      "question": "Where is the youngest teacher from?",
+      "query": "SELECT Hometown FROM teacher ORDER BY Age ASC LIMIT 1"
+    },
+    {
+      "index": 395,
+      "db_id": "course_teach",
+      "question": "List the most common hometown of teachers.",
+      "query": "SELECT Hometown FROM teacher GROUP BY Hometown ORDER BY COUNT(*) DESC LIMIT 1"
+    },
+    {
+      "index": 396,
+      "db_id": "course_teach",
+      "question": "What is the most commmon hometowns for teachers?",
+      "query": "SELECT Hometown FROM teacher GROUP BY Hometown ORDER BY COUNT(*) DESC LIMIT 1"
+    },
+    {
+      "index": 397,
+      "db_id": "course_teach",
+      "question": "Show the hometowns shared by at least two teachers.",
+      "query": "SELECT Hometown FROM teacher GROUP BY Hometown HAVING COUNT(*)  >=  2"
+    },
+    {
+      "index": 398,
+      "db_id": "course_teach",
+      "question": "What are the towns from which at least two teachers come from?",
+      "query": "SELECT Hometown FROM teacher GROUP BY Hometown HAVING COUNT(*)  >=  2"
+    },
+    {
+      "index": 400,
+      "db_id": "course_teach",
+      "question": "What is the name of each teacher and what course they teach?",
+      "query": "SELECT T3.Name ,  T2.Course FROM course_arrange AS T1 JOIN course AS T2 ON T1.Course_ID  =  T2.Course_ID JOIN teacher AS T3 ON T1.Teacher_ID  =  T3.Teacher_ID"
+    },
+    {
+      "index": 401,
+      "db_id": "course_teach",
+      "question": "Show names of teachers and the courses they are arranged to teach in ascending alphabetical order of the teacher's name.",
+      "query": "SELECT T3.Name ,  T2.Course FROM course_arrange AS T1 JOIN course AS T2 ON T1.Course_ID  =  T2.Course_ID JOIN teacher AS T3 ON T1.Teacher_ID  =  T3.Teacher_ID ORDER BY T3.Name"
+    },
+    {
+      "index": 411,
+      "db_id": "museum_visit",
+      "question": "How many visitors below age 30 are there?",
+      "query": "SELECT count(*) FROM visitor WHERE age  <  30"
+    },
+    {
+      "index": 415,
+      "db_id": "museum_visit",
+      "question": "Find the id and name of the museum that has the most staff members?",
+      "query": "SELECT museum_id ,  name FROM museum ORDER BY num_of_staff DESC LIMIT 1"
+    },
+    {
+      "index": 417,
+      "db_id": "museum_visit",
+      "question": "What are the opening year and staff number of the museum named Plaza Museum?",
+      "query": "SELECT Num_of_Staff ,  Open_Year FROM museum WHERE name  =  'Plaza Museum'"
+    },
+    {
+      "index": 423,
+      "db_id": "museum_visit",
+      "question": "Find the name and age of the visitor who bought the most tickets at once.",
+      "query": "SELECT t1.name ,  t1.age FROM visitor AS t1 JOIN visit AS t2 ON t1.id  =  t2.visitor_id ORDER BY t2.num_of_ticket DESC LIMIT 1"
+    },
+    {
+      "index": 427,
+      "db_id": "museum_visit",
+      "question": "Find the number of visitors who did not visit any museum opened after 2010.",
+      "query": "SELECT count(*) FROM visitor WHERE id NOT IN (SELECT t2.visitor_id FROM museum AS t1 JOIN visit AS t2 ON t1.Museum_ID  =  t2.Museum_ID WHERE t1.open_year  >  2010)"
+    },
+    {
+      "index": 430,
+      "db_id": "wta_1",
+      "question": "How many players are there?",
+      "query": "SELECT count(*) FROM players"
+    },
+    {
+      "index": 435,
+      "db_id": "wta_1",
+      "question": "Find the average age of losers and winners of all matches.",
+      "query": "SELECT avg(loser_age) ,  avg(winner_age) FROM matches"
+    },
+    {
+      "index": 436,
+      "db_id": "wta_1",
+      "question": "What are the average ages of losers and winners across matches?",
+      "query": "SELECT avg(loser_age) ,  avg(winner_age) FROM matches"
+    },
+    {
+      "index": 439,
+      "db_id": "wta_1",
+      "question": "Find the highest rank of losers in all matches.",
+      "query": "SELECT min(loser_rank) FROM matches"
+    },
+    {
+      "index": 443,
+      "db_id": "wta_1",
+      "question": "Find the number of distinct name of losers.",
+      "query": "SELECT count(DISTINCT loser_name) FROM matches"
+    },
+    {
+      "index": 447,
+      "db_id": "wta_1",
+      "question": "List the names of all winners who played in both 2013 and 2016.",
+      "query": "SELECT winner_name FROM matches WHERE YEAR  =  2013 INTERSECT SELECT winner_name FROM matches WHERE YEAR  =  2016"
+    },
+    {
+      "index": 449,
+      "db_id": "wta_1",
+      "question": "List the number of all matches who played in years of 2013 or 2016.",
+      "query": "SELECT count(*) FROM matches WHERE YEAR  =  2013 OR YEAR  =  2016"
+    },
+    {
+      "index": 450,
+      "db_id": "wta_1",
+      "question": "How many matches were played in 2013 or 2016?",
+      "query": "SELECT count(*) FROM matches WHERE YEAR  =  2013 OR YEAR  =  2016"
+    },
+    {
+      "index": 451,
+      "db_id": "wta_1",
+      "question": "What are the country code and first name of the players who won in both tourney WTA Championships and Australian Open?",
+      "query": "SELECT T1.country_code ,  T1.first_name FROM players AS T1 JOIN matches AS T2 ON T1.player_id  =  T2.winner_id WHERE T2.tourney_name  =  'WTA Championships' INTERSECT SELECT T1.country_code ,  T1.first_name FROM players AS T1 JOIN matches AS T2 ON T1.player_id  =  T2.winner_id WHERE T2.tourney_name  =  'Australian Open'"
+    },
+    {
+      "index": 455,
+      "db_id": "wta_1",
+      "question": "List the first and last name of all players in the order of birth date.",
+      "query": "SELECT first_name ,  last_name FROM players ORDER BY birth_date"
+    },
+    {
+      "index": 456,
+      "db_id": "wta_1",
+      "question": "What are the full names of all players, sorted by birth date?",
+      "query": "SELECT first_name ,  last_name FROM players ORDER BY birth_date"
+    },
+    {
+      "index": 461,
+      "db_id": "wta_1",
+      "question": "Find the year that has the most number of matches.",
+      "query": "SELECT YEAR FROM matches GROUP BY YEAR ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 463,
+      "db_id": "wta_1",
+      "question": "Find the name and rank points of the winner who won the most times.",
+      "query": "SELECT winner_name ,  winner_rank_points FROM matches GROUP BY winner_name ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 466,
+      "db_id": "wta_1",
+      "question": "What is the name of the winner with the most rank points who participated in the Australian Open tournament?",
+      "query": "SELECT winner_name FROM matches WHERE tourney_name  =  'Australian Open' ORDER BY winner_rank_points DESC LIMIT 1"
+    },
+    {
+      "index": 472,
+      "db_id": "wta_1",
+      "question": "What are the first names of all players, and their total ranking points?",
+      "query": "SELECT sum(ranking_points) ,  T1.first_name FROM players AS T1 JOIN rankings AS T2 ON T1.player_id  =  T2.player_id GROUP BY T1.first_name"
+    },
+    {
+      "index": 475,
+      "db_id": "wta_1",
+      "question": "find the code of the country where has the greatest number of players.",
+      "query": "SELECT country_code FROM players GROUP BY country_code ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 476,
+      "db_id": "wta_1",
+      "question": "What is the code of the country with the most players?",
+      "query": "SELECT country_code FROM players GROUP BY country_code ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 477,
+      "db_id": "wta_1",
+      "question": "Find the codes of countries that have more than 50 players.",
+      "query": "SELECT country_code FROM players GROUP BY country_code HAVING count(*)  >  50"
+    },
+    {
+      "index": 480,
+      "db_id": "wta_1",
+      "question": "How many total tours were there for each ranking date?",
+      "query": "SELECT sum(tours) ,  ranking_date FROM rankings GROUP BY ranking_date"
+    },
+    {
+      "index": 482,
+      "db_id": "wta_1",
+      "question": "How many matches were played in each year?",
+      "query": "SELECT count(*) ,  YEAR FROM matches GROUP BY YEAR"
+    },
+    {
+      "index": 487,
+      "db_id": "wta_1",
+      "question": "Find the first name, country code and birth date of the winner who has the highest rank points in all matches.",
+      "query": "SELECT T1.first_name ,  T1.country_code ,  T1.birth_date FROM players AS T1 JOIN matches AS T2 ON T1.player_id  =  T2.winner_id ORDER BY T2.winner_rank_points DESC LIMIT 1"
+    },
+    {
+      "index": 493,
+      "db_id": "battle_death",
+      "question": "List the name, date and result of each battle.",
+      "query": "SELECT name ,  date FROM battle"
+    },
+    {
+      "index": 495,
+      "db_id": "battle_death",
+      "question": "What is the average number of injuries caused each time?",
+      "query": "SELECT avg(injured) FROM death"
+    },
+    {
+      "index": 496,
+      "db_id": "battle_death",
+      "question": "What are the death and injury situations caused by the ship with tonnage 't'?",
+      "query": "SELECT T1.killed ,  T1.injured FROM death AS T1 JOIN ship AS t2 ON T1.caused_by_ship_id  =  T2.id WHERE T2.tonnage  =  't'"
+    },
+    {
+      "index": 499,
+      "db_id": "battle_death",
+      "question": "What are the ids and names of the battles that led to more than 10 people killed in total.",
+      "query": "SELECT T1.id ,  T1.name FROM battle AS T1 JOIN ship AS T2 ON T1.id  =  T2.lost_in_battle JOIN death AS T3 ON T2.id  =  T3.caused_by_ship_id GROUP BY T1.id HAVING sum(T3.killed)  >  10"
+    },
+    {
+      "index": 509,
+      "db_id": "student_transcripts_tracking",
+      "question": "How many courses in total are listed?",
+      "query": "SELECT count(*) FROM Courses"
+    },
+    {
+      "index": 510,
+      "db_id": "student_transcripts_tracking",
+      "question": "How many courses are there?",
+      "query": "SELECT count(*) FROM Courses"
+    },
+    {
+      "index": 522,
+      "db_id": "student_transcripts_tracking",
+      "question": "How many degrees does the engineering department have?",
+      "query": "SELECT count(*) FROM Departments AS T1 JOIN Degree_Programs AS T2 ON T1.department_id  =  T2.department_id WHERE T1.department_name  =  'engineer'"
+    },
+    {
+      "index": 523,
+      "db_id": "student_transcripts_tracking",
+      "question": "What are the names and descriptions of all the sections?",
+      "query": "SELECT section_name ,  section_description FROM Sections"
+    },
+    {
+      "index": 525,
+      "db_id": "student_transcripts_tracking",
+      "question": "What are the names and id of courses having at most 2 sections?",
+      "query": "SELECT T1.course_name ,  T1.course_id FROM Courses AS T1 JOIN Sections AS T2 ON T1.course_id  =  T2.course_id GROUP BY T1.course_id HAVING count(*)  <=  2"
+    },
+    {
+      "index": 531,
+      "db_id": "student_transcripts_tracking",
+      "question": "What is the description of the department whose name has the substring the computer?",
+      "query": "SELECT department_description FROM Departments WHERE department_name LIKE '%computer%'"
+    },
+    {
+      "index": 533,
+      "db_id": "student_transcripts_tracking",
+      "question": "Who are enrolled in 2 degree programs in one semester? List the first name, middle name and last name and the id.",
+      "query": "SELECT T1.first_name ,  T1.middle_name ,  T1.last_name ,  T1.student_id FROM Students AS T1 JOIN Student_Enrolment AS T2 ON T1.student_id  =  T2.student_id GROUP BY T1.student_id HAVING count(*)  =  2"
+    },
+    {
+      "index": 534,
+      "db_id": "student_transcripts_tracking",
+      "question": "What are the first, middle, and last names, along with the ids, of all students who enrolled in 2 degree programs in one semester?",
+      "query": "SELECT T1.first_name ,  T1.middle_name ,  T1.last_name ,  T1.student_id FROM Students AS T1 JOIN Student_Enrolment AS T2 ON T1.student_id  =  T2.student_id GROUP BY T1.student_id HAVING count(*)  =  2"
+    },
+    {
+      "index": 536,
+      "db_id": "student_transcripts_tracking",
+      "question": "What are the first, middle, and last names for everybody enrolled in a Bachelors program?",
+      "query": "SELECT DISTINCT T1.first_name ,  T1.middle_name ,  T1.last_name FROM Students AS T1 JOIN Student_Enrolment AS T2 ON T1.student_id  =  T2.student_id JOIN Degree_Programs AS T3 ON T2.degree_program_id  =  T3.degree_program_id WHERE T3.degree_summary_name  =  'Bachelor'"
+    },
+    {
+      "index": 547,
+      "db_id": "student_transcripts_tracking",
+      "question": "What's the name of the course with most number of enrollments?",
+      "query": "SELECT  T1.course_name FROM Courses AS T1 JOIN Student_Enrolment_Courses AS T2 ON T1.course_id  =  T2.course_id GROUP BY T1.course_name ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 557,
+      "db_id": "student_transcripts_tracking",
+      "question": "Who is the earliest graduate of the school? List the first name, middle name and last name.",
+      "query": "SELECT first_name ,  middle_name ,  last_name FROM Students ORDER BY date_left ASC LIMIT 1"
+    },
+    {
+      "index": 560,
+      "db_id": "student_transcripts_tracking",
+      "question": "What is the first name of the student whose permanent address is different from his or her current one?",
+      "query": "SELECT first_name FROM Students WHERE current_address_id != permanent_address_id"
+    },
+    {
+      "index": 571,
+      "db_id": "student_transcripts_tracking",
+      "question": "How many times at most can a course enrollment result show in different transcripts? Also show the course enrollment id.",
+      "query": "SELECT count(*) ,  student_course_id FROM Transcript_Contents GROUP BY student_course_id ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 573,
+      "db_id": "student_transcripts_tracking",
+      "question": "Show the date of the transcript which shows the least number of results, also list the id.",
+      "query": "SELECT T2.transcript_date ,  T1.transcript_id FROM Transcript_Contents AS T1 JOIN Transcripts AS T2 ON T1.transcript_id  =  T2.transcript_id GROUP BY T1.transcript_id ORDER BY count(*) ASC LIMIT 1"
+    },
+    {
+      "index": 575,
+      "db_id": "student_transcripts_tracking",
+      "question": "Find the semester when both Master students and Bachelor students got enrolled in.",
+      "query": "SELECT DISTINCT T2.semester_id FROM Degree_Programs AS T1 JOIN Student_Enrolment AS T2 ON T1.degree_program_id  =  T2.degree_program_id WHERE degree_summary_name  =  'Master' INTERSECT SELECT DISTINCT T2.semester_id FROM Degree_Programs AS T1 JOIN Student_Enrolment AS T2 ON T1.degree_program_id  =  T2.degree_program_id WHERE degree_summary_name  =  'Bachelor'"
+    },
+    {
+      "index": 579,
+      "db_id": "student_transcripts_tracking",
+      "question": "List all the student details in reversed lexicographical order.",
+      "query": "SELECT other_student_details FROM Students ORDER BY other_student_details DESC"
+    },
+    {
+      "index": 581,
+      "db_id": "student_transcripts_tracking",
+      "question": "Describe the section h.",
+      "query": "SELECT section_description FROM Sections WHERE section_name  =  'h'"
+    },
+    {
+      "index": 582,
+      "db_id": "student_transcripts_tracking",
+      "question": "What is the description for the section named h?",
+      "query": "SELECT section_description FROM Sections WHERE section_name  =  'h'"
+    },
+    {
+      "index": 585,
+      "db_id": "tvshow",
+      "question": "List the title of all cartoons in alphabetical order.",
+      "query": "SELECT Title FROM Cartoon ORDER BY title"
+    },
+    {
+      "index": 586,
+      "db_id": "tvshow",
+      "question": "What are the titles of the cartoons sorted alphabetically?",
+      "query": "SELECT Title FROM Cartoon ORDER BY title"
+    },
+    {
+      "index": 587,
+      "db_id": "tvshow",
+      "question": "List all cartoon directed by \"Ben Jones\".",
+      "query": "SELECT Title FROM Cartoon WHERE Directed_by = \"Ben Jones\";"
+    },
+    {
+      "index": 594,
+      "db_id": "tvshow",
+      "question": "What are the titles of all cartoons directed by Ben Jones or Brandon Vietti?",
+      "query": "SELECT Title FROM Cartoon WHERE Directed_by = \"Ben Jones\" OR Directed_by = \"Brandon Vietti\";"
+    },
+    {
+      "index": 595,
+      "db_id": "tvshow",
+      "question": "Which country has the most of TV Channels? List the country and number of TV Channels it has.",
+      "query": "SELECT Country ,  count(*) FROM TV_Channel GROUP BY Country ORDER BY count(*) DESC LIMIT 1;"
+    },
+    {
+      "index": 596,
+      "db_id": "tvshow",
+      "question": "What is the country with the most number of TV Channels and how many does it have?",
+      "query": "SELECT Country ,  count(*) FROM TV_Channel GROUP BY Country ORDER BY count(*) DESC LIMIT 1;"
+    },
+    {
+      "index": 604,
+      "db_id": "tvshow",
+      "question": "How many TV Channels use the English language?",
+      "query": "SELECT count(*) FROM TV_Channel WHERE LANGUAGE = \"English\";"
+    },
+    {
+      "index": 605,
+      "db_id": "tvshow",
+      "question": "List the language used least number of TV Channel. List language and number of TV Channel.",
+      "query": "SELECT LANGUAGE ,  count(*) FROM TV_Channel GROUP BY LANGUAGE ORDER BY count(*) ASC LIMIT 1;"
+    },
+    {
+      "index": 611,
+      "db_id": "tvshow",
+      "question": "List the title of all  Cartoons showed on TV Channel with series name \"Sky Radio\".",
+      "query": "SELECT T2.Title FROM TV_Channel AS T1 JOIN Cartoon AS T2 ON T1.id = T2.Channel WHERE T1.series_name = \"Sky Radio\";"
+    },
+    {
+      "index": 612,
+      "db_id": "tvshow",
+      "question": "What is the title of all the cartools that are on the TV Channel with the series name \"Sky Radio\"?",
+      "query": "SELECT T2.Title FROM TV_Channel AS T1 JOIN Cartoon AS T2 ON T1.id = T2.Channel WHERE T1.series_name = \"Sky Radio\";"
+    },
+    {
+      "index": 615,
+      "db_id": "tvshow",
+      "question": "List top 3 highest Rating  TV series. List the TV series's Episode and Rating.",
+      "query": "SELECT Episode ,  Rating FROM TV_series ORDER BY Rating DESC LIMIT 3;"
+    },
+    {
+      "index": 624,
+      "db_id": "tvshow",
+      "question": "What is the name of the series that has the episode \"A Love of a Lifetime\"?",
+      "query": "SELECT T1.series_name FROM TV_Channel AS T1 JOIN TV_series AS T2 ON T1.id = T2.Channel WHERE T2.Episode = \"A Love of a Lifetime\";"
+    },
+    {
+      "index": 628,
+      "db_id": "tvshow",
+      "question": "How many cartoons did each director create?",
+      "query": "SELECT count(*) ,  Directed_by FROM cartoon GROUP BY Directed_by"
+    },
+    {
+      "index": 630,
+      "db_id": "tvshow",
+      "question": "What is the produdction code and channel of the most recent cartoon ?",
+      "query": "select production_code ,  channel from cartoon order by original_air_date desc limit 1"
+    },
+    {
+      "index": 635,
+      "db_id": "tvshow",
+      "question": "which countries' tv channels are not playing any cartoon written by Todd Casey?",
+      "query": "SELECT country FROM TV_Channel EXCEPT SELECT T1.country FROM TV_Channel AS T1 JOIN cartoon AS T2 ON T1.id = T2.Channel WHERE T2.written_by  =  'Todd Casey'"
+    },
+    {
+      "index": 636,
+      "db_id": "tvshow",
+      "question": "What are the countries that are not playing cartoons written by Todd Casey?",
+      "query": "SELECT country FROM TV_Channel EXCEPT SELECT T1.country FROM TV_Channel AS T1 JOIN cartoon AS T2 ON T1.id = T2.Channel WHERE T2.written_by  =  'Todd Casey'"
+    },
+    {
+      "index": 637,
+      "db_id": "tvshow",
+      "question": "Find the series name and country of the tv channel that is playing some cartoons directed by Ben Jones and Michael Chang?",
+      "query": "SELECT T1.series_name ,  T1.country FROM TV_Channel AS T1 JOIN cartoon AS T2 ON T1.id = T2.Channel WHERE T2.directed_by  =  'Michael Chang' INTERSECT SELECT T1.series_name ,  T1.country FROM TV_Channel AS T1 JOIN cartoon AS T2 ON T1.id = T2.Channel WHERE T2.directed_by  =  'Ben Jones'"
+    },
+    {
+      "index": 638,
+      "db_id": "tvshow",
+      "question": "What is the series name and country of all TV channels that are playing cartoons directed by Ben Jones and cartoons directed by Michael Chang?",
+      "query": "SELECT T1.series_name ,  T1.country FROM TV_Channel AS T1 JOIN cartoon AS T2 ON T1.id = T2.Channel WHERE T2.directed_by  =  'Michael Chang' INTERSECT SELECT T1.series_name ,  T1.country FROM TV_Channel AS T1 JOIN cartoon AS T2 ON T1.id = T2.Channel WHERE T2.directed_by  =  'Ben Jones'"
+    },
+    {
+      "index": 639,
+      "db_id": "tvshow",
+      "question": "find the pixel aspect ratio and nation of the tv channels that do not use English.",
+      "query": "SELECT Pixel_aspect_ratio_PAR ,  country FROM tv_channel WHERE LANGUAGE != 'English'"
+    },
+    {
+      "index": 648,
+      "db_id": "poker_player",
+      "question": "Count the number of poker players.",
+      "query": "SELECT count(*) FROM poker_player"
+    },
+    {
+      "index": 649,
+      "db_id": "poker_player",
+      "question": "List the earnings of poker players in descending order.",
+      "query": "SELECT Earnings FROM poker_player ORDER BY Earnings DESC"
+    },
+    {
+      "index": 651,
+      "db_id": "poker_player",
+      "question": "List the final tables made and the best finishes of poker players.",
+      "query": "SELECT Final_Table_Made ,  Best_Finish FROM poker_player"
+    },
+    {
+      "index": 659,
+      "db_id": "poker_player",
+      "question": "What are the names of poker players?",
+      "query": "SELECT T1.Name FROM people AS T1 JOIN poker_player AS T2 ON T1.People_ID  =  T2.People_ID"
+    },
+    {
+      "index": 660,
+      "db_id": "poker_player",
+      "question": "Return the names of all the poker players.",
+      "query": "SELECT T1.Name FROM people AS T1 JOIN poker_player AS T2 ON T1.People_ID  =  T2.People_ID"
+    },
+    {
+      "index": 664,
+      "db_id": "poker_player",
+      "question": "What are the names of poker players, ordered ascending by the number of final tables they have made?",
+      "query": "SELECT T1.Name FROM people AS T1 JOIN poker_player AS T2 ON T1.People_ID  =  T2.People_ID ORDER BY T2.Final_Table_Made"
+    },
+    {
+      "index": 666,
+      "db_id": "poker_player",
+      "question": "Return the birth date of the poker player with the lowest earnings.",
+      "query": "SELECT T1.Birth_Date FROM people AS T1 JOIN poker_player AS T2 ON T1.People_ID  =  T2.People_ID ORDER BY T2.Earnings ASC LIMIT 1"
+    },
+    {
+      "index": 668,
+      "db_id": "poker_player",
+      "question": "Return the money rank of the poker player with the greatest height.",
+      "query": "SELECT T2.Money_Rank FROM people AS T1 JOIN poker_player AS T2 ON T1.People_ID  =  T2.People_ID ORDER BY T1.Height DESC LIMIT 1"
+    },
+    {
+      "index": 670,
+      "db_id": "poker_player",
+      "question": "Give average earnings of poker players who are taller than 200.",
+      "query": "SELECT avg(T2.Earnings) FROM people AS T1 JOIN poker_player AS T2 ON T1.People_ID  =  T2.People_ID WHERE T1.Height  >  200"
+    },
+    {
+      "index": 672,
+      "db_id": "poker_player",
+      "question": "Return the names of poker players sorted by their earnings descending.",
+      "query": "SELECT T1.Name FROM people AS T1 JOIN poker_player AS T2 ON T1.People_ID  =  T2.People_ID ORDER BY T2.Earnings DESC"
+    },
+    {
+      "index": 676,
+      "db_id": "poker_player",
+      "question": "Give the nationality that is most common across all people.",
+      "query": "SELECT Nationality FROM people GROUP BY Nationality ORDER BY COUNT(*) DESC LIMIT 1"
+    },
+    {
+      "index": 678,
+      "db_id": "poker_player",
+      "question": "Return the nationalities for which there are two or more people.",
+      "query": "SELECT Nationality FROM people GROUP BY Nationality HAVING COUNT(*)  >=  2"
+    },
+    {
+      "index": 679,
+      "db_id": "poker_player",
+      "question": "List the names and birth dates of people in ascending alphabetical order of name.",
+      "query": "SELECT Name ,  Birth_Date FROM people ORDER BY Name ASC"
+    },
+    {
+      "index": 680,
+      "db_id": "poker_player",
+      "question": "What are the names and birth dates of people, ordered by their names in alphabetical order?",
+      "query": "SELECT Name ,  Birth_Date FROM people ORDER BY Name ASC"
+    },
+    {
+      "index": 683,
+      "db_id": "poker_player",
+      "question": "List the names of people that are not poker players.",
+      "query": "SELECT Name FROM people WHERE People_ID NOT IN (SELECT People_ID FROM poker_player)"
+    },
+    {
+      "index": 684,
+      "db_id": "poker_player",
+      "question": "What are the names of people who do not play poker?",
+      "query": "SELECT Name FROM people WHERE People_ID NOT IN (SELECT People_ID FROM poker_player)"
+    },
+    {
+      "index": 688,
+      "db_id": "voter_1",
+      "question": "List the contestant numbers and names, ordered by contestant name descending.",
+      "query": "SELECT contestant_number ,  contestant_name FROM contestants ORDER BY contestant_name DESC"
+    },
+    {
+      "index": 690,
+      "db_id": "voter_1",
+      "question": "What are the maximum and minimum values of area codes?",
+      "query": "SELECT max(area_code) ,  min(area_code) FROM area_code_state"
+    },
+    {
+      "index": 692,
+      "db_id": "voter_1",
+      "question": "What are the names of the contestants whose names are not 'Jessie Alloway'",
+      "query": "SELECT contestant_name FROM contestants WHERE contestant_name != 'Jessie Alloway'"
+    },
+    {
+      "index": 693,
+      "db_id": "voter_1",
+      "question": "What are the distinct states and create time of all votes?",
+      "query": "SELECT DISTINCT state ,  created FROM votes"
+    },
+    {
+      "index": 694,
+      "db_id": "voter_1",
+      "question": "What are the contestant numbers and names of the contestants who had at least two votes?",
+      "query": "SELECT T1.contestant_number , T1.contestant_name FROM contestants AS T1 JOIN votes AS T2 ON T1.contestant_number  =  T2.contestant_number GROUP BY T1.contestant_number HAVING count(*)  >=  2"
+    },
+    {
+      "index": 697,
+      "db_id": "voter_1",
+      "question": "How many contestants did not get voted?",
+      "query": "SELECT count(*) FROM contestants WHERE contestant_number NOT IN ( SELECT contestant_number FROM votes )"
+    },
+    {
+      "index": 700,
+      "db_id": "voter_1",
+      "question": "List the area codes in which voters voted both for the contestant 'Tabatha Gehling' and the contestant 'Kelly Clauss'.",
+      "query": "SELECT T3.area_code FROM contestants AS T1 JOIN votes AS T2 ON T1.contestant_number  =  T2.contestant_number JOIN area_code_state AS T3 ON T2.state  =  T3.state WHERE T1.contestant_name  =  'Tabatha Gehling' INTERSECT SELECT T3.area_code FROM contestants AS T1 JOIN votes AS T2 ON T1.contestant_number  =  T2.contestant_number JOIN area_code_state AS T3 ON T2.state  =  T3.state WHERE T1.contestant_name  =  'Kelly Clauss'"
+    },
+    {
+      "index": 702,
+      "db_id": "world_1",
+      "question": "What are the names of all the countries that became independent after 1950?",
+      "query": "SELECT Name FROM country WHERE IndepYear  >  1950"
+    },
+    {
+      "index": 703,
+      "db_id": "world_1",
+      "question": "Give the names of the nations that were founded after 1950.",
+      "query": "SELECT Name FROM country WHERE IndepYear  >  1950"
+    },
+    {
+      "index": 708,
+      "db_id": "world_1",
+      "question": "Which continent is Anguilla in?",
+      "query": "SELECT Continent FROM country WHERE Name  =  \"Anguilla\""
+    },
+    {
+      "index": 709,
+      "db_id": "world_1",
+      "question": "What is the continent name which Anguilla belongs to?",
+      "query": "SELECT Continent FROM country WHERE Name  =  \"Anguilla\""
+    },
+    {
+      "index": 715,
+      "db_id": "world_1",
+      "question": "Give me Brazil\u2019s population and life expectancies.",
+      "query": "SELECT Population ,  LifeExpectancy FROM country WHERE Name  =  \"Brazil\""
+    },
+    {
+      "index": 716,
+      "db_id": "world_1",
+      "question": "What are the region and population of Angola?",
+      "query": "SELECT Population ,  Region FROM country WHERE Name  =  \"Angola\""
+    },
+    {
+      "index": 723,
+      "db_id": "world_1",
+      "question": "How many people live in Asia, and what is the largest GNP among them?",
+      "query": "SELECT sum(Population) ,  max(GNP) FROM country WHERE Continent  =  \"Asia\""
+    },
+    {
+      "index": 727,
+      "db_id": "world_1",
+      "question": "Give the total surface area covered by countries in Asia or Europe.",
+      "query": "SELECT sum(SurfaceArea) FROM country WHERE Continent  =  \"Asia\" OR Continent  =  \"Europe\""
+    },
+    {
+      "index": 732,
+      "db_id": "world_1",
+      "question": "How many unique languages are spoken in the world?",
+      "query": "SELECT count(DISTINCT LANGUAGE) FROM countrylanguage"
+    },
+    {
+      "index": 741,
+      "db_id": "world_1",
+      "question": "Give the name of the nation that uses the greatest amount of languages.",
+      "query": "SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode GROUP BY T1.Name ORDER BY COUNT(*) DESC LIMIT 1"
+    },
+    {
+      "index": 744,
+      "db_id": "world_1",
+      "question": "How many countries speak both English and Dutch?",
+      "query": "SELECT COUNT(*) FROM (SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"English\" INTERSECT SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"Dutch\")"
+    },
+    {
+      "index": 745,
+      "db_id": "world_1",
+      "question": "What is the number of nations that use English and Dutch?",
+      "query": "SELECT COUNT(*) FROM (SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"English\" INTERSECT SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"Dutch\")"
+    },
+    {
+      "index": 751,
+      "db_id": "world_1",
+      "question": "How many continents speak Chinese?",
+      "query": "SELECT COUNT( DISTINCT Continent) FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"Chinese\""
+    },
+    {
+      "index": 755,
+      "db_id": "world_1",
+      "question": "Which countries have either English or Dutch as an official language?",
+      "query": "SELECT * FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"English\" AND IsOfficial  =  \"T\" UNION SELECT * FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"Dutch\" AND IsOfficial  =  \"T\""
+    },
+    {
+      "index": 756,
+      "db_id": "world_1",
+      "question": "Which language is the most popular on the Asian continent?",
+      "query": "SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.Continent  =  \"Asia\" GROUP BY T2.Language ORDER BY COUNT (*) DESC LIMIT 1"
+    },
+    {
+      "index": 759,
+      "db_id": "world_1",
+      "question": "What languages are only used by a single country with a republic government?",
+      "query": "SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.GovernmentForm  =  \"Republic\" GROUP BY T2.Language HAVING COUNT(*)  =  1"
+    },
+    {
+      "index": 761,
+      "db_id": "world_1",
+      "question": "What is the most populace city that speaks English?",
+      "query": "SELECT T1.Name ,  T1.Population FROM city AS T1 JOIN countrylanguage AS T2 ON T1.CountryCode  =  T2.CountryCode WHERE T2.Language  =  \"English\" ORDER BY T1.Population DESC LIMIT 1"
+    },
+    {
+      "index": 767,
+      "db_id": "world_1",
+      "question": "How many people live in countries that do not speak English?",
+      "query": "SELECT sum(Population) FROM country WHERE Name NOT IN (SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  \"English\")"
+    },
+    {
+      "index": 770,
+      "db_id": "world_1",
+      "question": "What is the total number of unique official languages spoken in the countries that are founded before 1930?",
+      "query": "SELECT count(DISTINCT T2.Language) FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE  IndepYear  <  1930 AND T2.IsOfficial  =  \"T\""
+    },
+    {
+      "index": 775,
+      "db_id": "world_1",
+      "question": "Which African countries have a smaller population than that of any country in Asia?",
+      "query": "SELECT Name FROM country WHERE Continent  =  \"Africa\"  AND population  <  (SELECT min(population) FROM country WHERE Continent  =  \"Asia\")"
+    },
+    {
+      "index": 779,
+      "db_id": "world_1",
+      "question": "Return the country codes for countries that do not speak English.",
+      "query": "SELECT CountryCode FROM countrylanguage EXCEPT SELECT CountryCode FROM countrylanguage WHERE LANGUAGE  =  \"English\""
+    },
+    {
+      "index": 785,
+      "db_id": "world_1",
+      "question": "What are the names of cities in Europe for which English is not the official language?",
+      "query": "SELECT DISTINCT T2.Name FROM country AS T1 JOIN city AS T2 ON T2.CountryCode  =  T1.Code WHERE T1.Continent  =  'Europe' AND T1.Name NOT IN (SELECT T3.Name FROM country AS T3 JOIN countrylanguage AS T4 ON T3.Code  =  T4.CountryCode WHERE T4.IsOfficial  =  'T' AND T4.Language  =  'English')"
+    },
+    {
+      "index": 790,
+      "db_id": "world_1",
+      "question": "What are the population, name and leader of the country with the largest area?",
+      "query": "SELECT Name ,  population ,  HeadOfState FROM country ORDER BY SurfaceArea DESC LIMIT 1"
+    },
+    {
+      "index": 792,
+      "db_id": "world_1",
+      "question": "Return the country name and the numbers of languages spoken for each country that speaks at least 3 languages.",
+      "query": "SELECT COUNT(T2.Language) ,  T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode GROUP BY T1.Name HAVING COUNT(*)  >  2"
+    },
+    {
+      "index": 793,
+      "db_id": "world_1",
+      "question": "What are the names of countries that speak more than 2 languages, as well as how many languages they speak?",
+      "query": "SELECT COUNT(T2.Language) ,  T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode GROUP BY T1.Name HAVING COUNT(*)  >  2"
+    },
+    {
+      "index": 799,
+      "db_id": "world_1",
+      "question": "What are the different continents and the total popuation and average life expectancy corresponding to each, for continents that have an average life expectancy less than 72?",
+      "query": "SELECT sum(Population) ,  avg(LifeExpectancy) ,  Continent FROM country GROUP BY Continent HAVING avg(LifeExpectancy)  <  72"
+    },
+    {
+      "index": 800,
+      "db_id": "world_1",
+      "question": "What are the names and areas of countries with the top 5 largest area?",
+      "query": "SELECT Name ,  SurfaceArea FROM country ORDER BY SurfaceArea DESC LIMIT 5"
+    },
+    {
+      "index": 801,
+      "db_id": "world_1",
+      "question": "Return the names and surface areas of the 5 largest countries.",
+      "query": "SELECT Name ,  SurfaceArea FROM country ORDER BY SurfaceArea DESC LIMIT 5"
+    },
+    {
+      "index": 806,
+      "db_id": "world_1",
+      "question": "how many countries are in Asia?",
+      "query": "SELECT count(*) FROM country WHERE continent  =  \"Asia\""
+    },
+    {
+      "index": 807,
+      "db_id": "world_1",
+      "question": "Count the number of countries in Asia.",
+      "query": "SELECT count(*) FROM country WHERE continent  =  \"Asia\""
+    },
+    {
+      "index": 808,
+      "db_id": "world_1",
+      "question": "What are the names of the countries that are in the continent of Europe and have a population of 80000?",
+      "query": "SELECT Name FROM country WHERE continent  =  \"Europe\" AND Population  =  \"80000\""
+    },
+    {
+      "index": 809,
+      "db_id": "world_1",
+      "question": "Give the names of countries that are in Europe and have a population equal to 80000.",
+      "query": "SELECT Name FROM country WHERE continent  =  \"Europe\" AND Population  =  \"80000\""
+    },
+    {
+      "index": 810,
+      "db_id": "world_1",
+      "question": "What is the total population and average area of countries in the continent of North America whose area is bigger than 3000 ?",
+      "query": "select sum(population) ,  avg(surfacearea) from country where continent  =  \"north america\" and surfacearea  >  3000"
+    },
+    {
+      "index": 812,
+      "db_id": "world_1",
+      "question": "What are the cities whose population is between 160000 and 900000?",
+      "query": "SELECT name FROM city WHERE Population BETWEEN 160000 AND 900000"
+    },
+    {
+      "index": 813,
+      "db_id": "world_1",
+      "question": "Return the names of cities that have a population between 160000 and 900000 .",
+      "query": "select name from city where population between 160000 and 900000"
+    },
+    {
+      "index": 814,
+      "db_id": "world_1",
+      "question": "Which language is spoken by the largest number of countries?",
+      "query": "SELECT LANGUAGE FROM countrylanguage GROUP BY LANGUAGE ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 816,
+      "db_id": "world_1",
+      "question": "What is the language spoken by the largest percentage of people in each country?",
+      "query": "SELECT LANGUAGE ,  CountryCode ,  max(Percentage) FROM countrylanguage GROUP BY CountryCode"
+    },
+    {
+      "index": 818,
+      "db_id": "world_1",
+      "question": "What is the total number of countries where Spanish is spoken by the largest percentage of people?",
+      "query": "SELECT count(*) ,   max(Percentage) FROM countrylanguage WHERE LANGUAGE  =  \"Spanish\" GROUP BY CountryCode"
+    },
+    {
+      "index": 819,
+      "db_id": "world_1",
+      "question": "Count the number of countries for which Spanish is the predominantly spoken language.",
+      "query": "SELECT count(*) ,   max(Percentage) FROM countrylanguage WHERE LANGUAGE  =  \"Spanish\" GROUP BY CountryCode"
+    },
+    {
+      "index": 827,
+      "db_id": "orchestra",
+      "question": "Return the names of conductors that do not have the nationality \"USA\".",
+      "query": "SELECT Name FROM conductor WHERE Nationality != 'USA'"
+    },
+    {
+      "index": 829,
+      "db_id": "orchestra",
+      "question": "Return the record companies of orchestras, sorted descending by the years in which they were founded.",
+      "query": "SELECT Record_Company FROM orchestra ORDER BY Year_of_Founded DESC"
+    },
+    {
+      "index": 830,
+      "db_id": "orchestra",
+      "question": "What is the average attendance of shows?",
+      "query": "SELECT avg(Attendance) FROM SHOW"
+    },
+    {
+      "index": 831,
+      "db_id": "orchestra",
+      "question": "Return the average attendance across all shows.",
+      "query": "SELECT avg(Attendance) FROM SHOW"
+    },
+    {
+      "index": 832,
+      "db_id": "orchestra",
+      "question": "What are the maximum and minimum share of performances whose type is not \"Live final\".",
+      "query": "SELECT max(SHARE) ,  min(SHARE) FROM performance WHERE TYPE != \"Live final\""
+    },
+    {
+      "index": 834,
+      "db_id": "orchestra",
+      "question": "How many different nationalities do conductors have?",
+      "query": "SELECT count(DISTINCT Nationality) FROM conductor"
+    },
+    {
+      "index": 839,
+      "db_id": "orchestra",
+      "question": "What is the name of the conductor who has worked the greatest number of years?",
+      "query": "SELECT Name FROM conductor ORDER BY Year_of_Work DESC LIMIT 1"
+    },
+    {
+      "index": 843,
+      "db_id": "orchestra",
+      "question": "What are the names of conductors who have conducted at more than one orchestra?",
+      "query": "SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID GROUP BY T2.Conductor_ID HAVING COUNT(*)  >  1"
+    },
+    {
+      "index": 846,
+      "db_id": "orchestra",
+      "question": "Please show the name of the conductor that has conducted orchestras founded after 2008.",
+      "query": "SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID WHERE Year_of_Founded  >  2008"
+    },
+    {
+      "index": 848,
+      "db_id": "orchestra",
+      "question": "Please show the different record companies and the corresponding number of orchestras.",
+      "query": "SELECT Record_Company ,  COUNT(*) FROM orchestra GROUP BY Record_Company"
+    },
+    {
+      "index": 855,
+      "db_id": "orchestra",
+      "question": "What are the orchestras that do not have any performances?",
+      "query": "SELECT Orchestra FROM orchestra WHERE Orchestra_ID NOT IN (SELECT Orchestra_ID FROM performance)"
+    },
+    {
+      "index": 856,
+      "db_id": "orchestra",
+      "question": "Show the record companies shared by orchestras founded before 2003 and after 2003.",
+      "query": "SELECT Record_Company FROM orchestra WHERE Year_of_Founded  <  2003 INTERSECT SELECT Record_Company FROM orchestra WHERE Year_of_Founded  >  2003"
+    },
+    {
+      "index": 858,
+      "db_id": "orchestra",
+      "question": "Find the number of orchestras whose record format is \"CD\" or \"DVD\".",
+      "query": "SELECT COUNT(*) FROM orchestra WHERE Major_Record_Format  =  \"CD\" OR Major_Record_Format  =  \"DVD\""
+    },
+    {
+      "index": 877,
+      "db_id": "network_1",
+      "question": "How many high schoolers are in each grade?",
+      "query": "SELECT grade ,  count(*) FROM Highschooler GROUP BY grade"
+    },
+    {
+      "index": 878,
+      "db_id": "network_1",
+      "question": "Which grade has the most high schoolers?",
+      "query": "SELECT grade FROM Highschooler GROUP BY grade ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 881,
+      "db_id": "network_1",
+      "question": "Which grades have 4 or more high schoolers?",
+      "query": "SELECT grade FROM Highschooler GROUP BY grade HAVING count(*)  >=  4"
+    },
+    {
+      "index": 889,
+      "db_id": "network_1",
+      "question": "What are the names of high schoolers who have 3 or more friends?",
+      "query": "SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id HAVING count(*)  >=  3"
+    },
+    {
+      "index": 893,
+      "db_id": "network_1",
+      "question": "Count the number of friends Kyle has.",
+      "query": "SELECT count(*) FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id WHERE T2.name  =  \"Kyle\""
+    },
+    {
+      "index": 899,
+      "db_id": "network_1",
+      "question": "What are the ids of students who both have friends and are liked?",
+      "query": "SELECT student_id FROM Friend INTERSECT SELECT liked_id FROM Likes"
+    },
+    {
+      "index": 900,
+      "db_id": "network_1",
+      "question": "Show name of all students who have some friends and also are liked by someone else.",
+      "query": "SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id INTERSECT SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.liked_id  =  T2.id"
+    },
+    {
+      "index": 903,
+      "db_id": "network_1",
+      "question": "How many likes correspond to each student id?",
+      "query": "SELECT student_id ,  count(*) FROM Likes GROUP BY student_id"
+    },
+    {
+      "index": 904,
+      "db_id": "network_1",
+      "question": "Show the names of high schoolers who have likes, and numbers of likes for each.",
+      "query": "SELECT T2.name ,  count(*) FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id"
+    },
+    {
+      "index": 907,
+      "db_id": "network_1",
+      "question": "Give the name of the student with the most likes.",
+      "query": "SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 908,
+      "db_id": "network_1",
+      "question": "Show the names of students who have at least 2 likes.",
+      "query": "SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id HAVING count(*)  >=  2"
+    },
+    {
+      "index": 915,
+      "db_id": "network_1",
+      "question": "What is the average grade of students who have friends?",
+      "query": "SELECT avg(grade) FROM Highschooler WHERE id IN (SELECT T1.student_id FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id)"
+    },
+    {
+      "index": 918,
+      "db_id": "dog_kennels",
+      "question": "Which states have both owners and professionals living there?",
+      "query": "SELECT state FROM Owners INTERSECT SELECT state FROM Professionals"
+    },
+    {
+      "index": 919,
+      "db_id": "dog_kennels",
+      "question": "Find the states where both owners and professionals live.",
+      "query": "SELECT state FROM Owners INTERSECT SELECT state FROM Professionals"
+    },
+    {
+      "index": 922,
+      "db_id": "dog_kennels",
+      "question": "Which professionals live in the state of Indiana or have done treatment on more than 2 treatments? List his or her id, last name and cell phone.",
+      "query": "SELECT professional_id ,  last_name ,  cell_number FROM Professionals WHERE state  =  'Indiana' UNION SELECT T1.professional_id ,  T1.last_name ,  T1.cell_number FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >  2"
+    },
+    {
+      "index": 923,
+      "db_id": "dog_kennels",
+      "question": "Find the id, last name and cell phone of the professionals who live in the state of Indiana or have performed more than two treatments.",
+      "query": "SELECT professional_id ,  last_name ,  cell_number FROM Professionals WHERE state  =  'Indiana' UNION SELECT T1.professional_id ,  T1.last_name ,  T1.cell_number FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >  2"
+    },
+    {
+      "index": 924,
+      "db_id": "dog_kennels",
+      "question": "Which dogs have not cost their owner more than 1000 for treatment ? List the dog names .",
+      "query": "select name from dogs where dog_id not in ( select dog_id from treatments group by dog_id having sum(cost_of_treatment)  >  1000 )"
+    },
+    {
+      "index": 932,
+      "db_id": "dog_kennels",
+      "question": "Which professionals have done at least two treatments? List the professional's id, role, and first name.",
+      "query": "SELECT T1.professional_id ,  T1.role_code ,  T1.first_name FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >=  2"
+    },
+    {
+      "index": 933,
+      "db_id": "dog_kennels",
+      "question": "What are the id, role, and first name of the professionals who have performed two or more treatments?",
+      "query": "SELECT T1.professional_id ,  T1.role_code ,  T1.first_name FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >=  2"
+    },
+    {
+      "index": 935,
+      "db_id": "dog_kennels",
+      "question": "Which breed do the most dogs have? Give me the breed name.",
+      "query": "SELECT T1.breed_name FROM Breeds AS T1 JOIN Dogs AS T2 ON T1.breed_code  =  T2.breed_code GROUP BY T1.breed_name ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 936,
+      "db_id": "dog_kennels",
+      "question": "Which owner has paid for the most treatments on his or her dogs? List the owner id and last name.",
+      "query": "SELECT T1.owner_id ,  T1.last_name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id JOIN Treatments AS T3 ON T2.dog_id  =  T3.dog_id GROUP BY T1.owner_id ORDER BY count(*) DESC LIMIT 1"
+    },
+    {
+      "index": 942,
+      "db_id": "dog_kennels",
+      "question": "Which professionals have done at least two types of treatments? List the professional id and cell phone.",
+      "query": "SELECT T1.professional_id ,  T1.cell_number FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >=  2"
+    },
+    {
+      "index": 946,
+      "db_id": "dog_kennels",
+      "question": "List the date of each treatment, together with the first name of the professional who operated it.",
+      "query": "SELECT T1.date_of_treatment ,  T2.first_name FROM Treatments AS T1 JOIN Professionals AS T2 ON T1.professional_id  =  T2.professional_id"
+    },
+    {
+      "index": 949,
+      "db_id": "dog_kennels",
+      "question": "What are the cost and treatment type description of each treatment?",
+      "query": "SELECT T1.cost_of_treatment ,  T2.treatment_type_description FROM Treatments AS T1 JOIN treatment_types AS T2 ON T1.treatment_type_code  =  T2.treatment_type_code"
+    },
+    {
+      "index": 950,
+      "db_id": "dog_kennels",
+      "question": "List each owner's first name, last name, and the size of his for her dog.",
+      "query": "SELECT T1.first_name ,  T1.last_name ,  T2.size_code FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id"
+    },
+    {
+      "index": 951,
+      "db_id": "dog_kennels",
+      "question": "What are each owner's first name, last name, and the size of their dog?",
+      "query": "SELECT T1.first_name ,  T1.last_name ,  T2.size_code FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id"
+    },
+    {
+      "index": 952,
+      "db_id": "dog_kennels",
+      "question": "List pairs of the owner's first name and the dogs's name.",
+      "query": "SELECT T1.first_name ,  T2.name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id"
+    },
+    {
+      "index": 954,
+      "db_id": "dog_kennels",
+      "question": "List the names of the dogs of the rarest breed and the treatment dates of them.",
+      "query": "SELECT T1.name ,  T2.date_of_treatment FROM Dogs AS T1 JOIN Treatments AS T2 ON T1.dog_id  =  T2.dog_id WHERE T1.breed_code  =  ( SELECT breed_code FROM Dogs GROUP BY breed_code ORDER BY count(*) ASC LIMIT 1 )"
+    },
+    {
+      "index": 960,
+      "db_id": "dog_kennels",
+      "question": "List the last name of the owner owning the youngest dog.",
+      "query": "SELECT T1.last_name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id WHERE T2.age  =  ( SELECT max(age) FROM Dogs )"
+    },
+    {
+      "index": 966,
+      "db_id": "dog_kennels",
+      "question": "How many dogs went through any treatments?",
+      "query": "SELECT count(DISTINCT dog_id) FROM Treatments"
+    },
+    {
+      "index": 978,
+      "db_id": "dog_kennels",
+      "question": "How many dogs have not gone through any treatment?",
+      "query": "SELECT count(*) FROM Dogs WHERE dog_id NOT IN ( SELECT dog_id FROM Treatments )"
+    },
+    {
+      "index": 983,
+      "db_id": "dog_kennels",
+      "question": "Find the number of professionals who have not treated any dogs.",
+      "query": "SELECT count(*) FROM Professionals WHERE professional_id NOT IN ( SELECT professional_id FROM Treatments )"
+    },
+    {
+      "index": 990,
+      "db_id": "dog_kennels",
+      "question": "How much does each charge type costs? List both charge type and amount.",
+      "query": "SELECT charge_type ,  charge_amount FROM Charges"
+    },
+    {
+      "index": 992,
+      "db_id": "dog_kennels",
+      "question": "How much does the most expensive charge type costs?",
+      "query": "SELECT max(charge_amount) FROM Charges"
+    },
+    {
+      "index": 993,
+      "db_id": "dog_kennels",
+      "question": "What is the charge amount of the most expensive charge type?",
+      "query": "SELECT max(charge_amount) FROM Charges"
+    },
+    {
+      "index": 999,
+      "db_id": "dog_kennels",
+      "question": "What are each professional's first name and description of the treatment they have performed?",
+      "query": "SELECT DISTINCT T1.first_name ,  T3.treatment_type_description FROM professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id JOIN Treatment_types AS T3 ON T2.treatment_type_code  =  T3.treatment_type_code"
+    },
+    {
+      "index": 1003,
+      "db_id": "singer",
+      "question": "What are the names of singers ordered by ascending net worth?",
+      "query": "SELECT Name FROM singer ORDER BY Net_Worth_Millions ASC"
+    },
+    {
+      "index": 1005,
+      "db_id": "singer",
+      "question": "What are the birth years and citizenships of the singers?",
+      "query": "SELECT Birth_Year ,  Citizenship FROM singer"
+    },
+    {
+      "index": 1007,
+      "db_id": "singer",
+      "question": "What are the names of the singers who are not French citizens?",
+      "query": "SELECT Name FROM singer WHERE Citizenship != \"France\""
+    },
+    {
+      "index": 1017,
+      "db_id": "singer",
+      "question": "For each citizenship, what is the maximum net worth?",
+      "query": "SELECT Citizenship ,  max(Net_Worth_Millions) FROM singer GROUP BY Citizenship"
+    },
+    {
+      "index": 1018,
+      "db_id": "singer",
+      "question": "Show titles of songs and names of singers.",
+      "query": "SELECT T2.Title ,  T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID"
+    },
+    {
+      "index": 1023,
+      "db_id": "singer",
+      "question": "What are the names of the singers that have more than one songs?",
+      "query": "SELECT T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID GROUP BY T1.Name HAVING COUNT(*)  >  1"
+    },
+    {
+      "index": 1025,
+      "db_id": "singer",
+      "question": "For each singer name, what is the total sales for their songs?",
+      "query": "SELECT T1.Name ,  sum(T2.Sales) FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID GROUP BY T1.Name"
+    },
+    {
+      "index": 1026,
+      "db_id": "singer",
+      "question": "List the name of singers that do not have any song.",
+      "query": "SELECT Name FROM singer WHERE Singer_ID NOT IN (SELECT Singer_ID FROM song)"
+    },
+    {
+      "index": 1029,
+      "db_id": "singer",
+      "question": "What are the citizenships that are shared by singers with a birth year before 1945 and after 1955?",
+      "query": "SELECT Citizenship FROM singer WHERE Birth_Year  <  1945 INTERSECT SELECT Citizenship FROM singer WHERE Birth_Year  >  1955"
+    }
+  ]
+}

@@ -1,0 +1,333 @@
+{
+  "t2s_data": "/Users/sanyamv/t2s-data/data",
+  "train_total": 8659,
+  "train_spider": 7000,
+  "train_others": 1659,
+  "ok_nonempty": 7040,
+  "empty_gold_count": 1616,
+  "gold_exec_fail_count": 3,
+  "empty_gold_examples": [
+    {
+      "split": "train_spider",
+      "split_idx": 48,
+      "db_id": "farm",
+      "question": "List the official names of cities that have not held any competition."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 49,
+      "db_id": "farm",
+      "question": "What are the official names of cities that have not hosted a farm competition?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 288,
+      "db_id": "twitter_1",
+      "question": "Find the id of users who are followed by Mary and Susan."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 635,
+      "db_id": "store_1",
+      "question": "List the name of all tracks in the playlists of Movies."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 636,
+      "db_id": "store_1",
+      "question": "What are the names of all tracks that are on playlists titled Movies?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 643,
+      "db_id": "store_1",
+      "question": "Find the name of tracks which are in Movies playlist but not in music playlist."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 644,
+      "db_id": "store_1",
+      "question": "What are the names of all tracks that are on the Movies playlist but not in the music playlist?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 645,
+      "db_id": "store_1",
+      "question": "Find the name of tracks which are in both Movies and music playlists."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 646,
+      "db_id": "store_1",
+      "question": "What are the names of all the tracks that are in both the Movies and music playlists?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 777,
+      "db_id": "race_track",
+      "question": "Show year where a track with a seating at least 5000 opened and a track with seating no more than 4000 opened."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 778,
+      "db_id": "race_track",
+      "question": "What are the years of opening for tracks with seating between 4000 and 5000?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 787,
+      "db_id": "race_track",
+      "question": "Find the locations where have both tracks with more than 90000 seats and tracks with less than 70000 seats."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 788,
+      "db_id": "race_track",
+      "question": "What are the locations that have both tracks with more than 90000 seats, and tracks with fewer than 70000 seats?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 923,
+      "db_id": "insurance_fnol",
+      "question": "Find the names of customers who have used both the service \"Close a policy\" and the service \"New policy application\"."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 924,
+      "db_id": "insurance_fnol",
+      "question": "Which customers have used both the service named \"Close a policy\" and the service named \"Upgrade a policy\"? Give me the customer names."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1165,
+      "db_id": "body_builder",
+      "question": "What are the birth places that are shared by at least two people?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1316,
+      "db_id": "performance_attendance",
+      "question": "Show the locations that have both performances with more than 2000 attendees and performances with less than 1000 attendees."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1390,
+      "db_id": "college_2",
+      "question": "Find the name of the students who have more than one advisor?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1391,
+      "db_id": "college_2",
+      "question": "What are the names of students who have more than one advisor?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1430,
+      "db_id": "college_2",
+      "question": "Find the name of the instructors who taught C Programming course before."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1431,
+      "db_id": "college_2",
+      "question": "What are the names of instructors who have taught C Programming courses?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1456,
+      "db_id": "college_2",
+      "question": "Find the name of students who have taken the prerequisite course of the course with title International Finance."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1457,
+      "db_id": "college_2",
+      "question": "What are the names of students who have taken the prerequisite for the course International Finance?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1470,
+      "db_id": "college_2",
+      "question": "Find the names of all instructors in the Art department who have taught some course and the course_id."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1471,
+      "db_id": "college_2",
+      "question": "What are the names of Art instructors who have taught a course, and the corresponding course id?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1472,
+      "db_id": "college_2",
+      "question": "Find the names of all instructors whose name includes the substring \u201cdar\u201d."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1473,
+      "db_id": "college_2",
+      "question": "What are the names of all instructors with names that include \"dar\"?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1478,
+      "db_id": "college_2",
+      "question": "Find courses that ran in Fall 2009 and in Spring 2010."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1479,
+      "db_id": "college_2",
+      "question": "What are the ids for courses that were offered in both Fall of 2009 and Spring of 2010?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1632,
+      "db_id": "wedding",
+      "question": "Show the opening year in whcih at least two churches opened."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1637,
+      "db_id": "wedding",
+      "question": "Show the country where people older than 30 and younger than 25 are from."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1643,
+      "db_id": "wedding",
+      "question": "Show all church names that have hosted least two weddings."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1644,
+      "db_id": "wedding",
+      "question": "Show the names for all females from Canada having a wedding in year 2016."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1683,
+      "db_id": "theme_gallery",
+      "question": "Show the theme for exhibitions with both records of an attendance below 100 and above 500."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1684,
+      "db_id": "theme_gallery",
+      "question": "Which themes have had corresponding exhibitions that have had attendance both below 100 and above 500?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1701,
+      "db_id": "epinions_1",
+      "question": "Find the titles of items that received any rating below 5."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1702,
+      "db_id": "epinions_1",
+      "question": "Find the titles of items that received both a rating higher than 8 and a rating below 5."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1895,
+      "db_id": "school_finance",
+      "question": "List the names of the schools without any endowment."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1897,
+      "db_id": "school_finance",
+      "question": "Show the names of donors who donated to both school \"Glenn\" and \"Triton.\""
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 1954,
+      "db_id": "cinema",
+      "question": "What are the title and director of the films without any schedule?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2011,
+      "db_id": "gas_company",
+      "question": "Show headquarters with at least two companies in the banking industry."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2012,
+      "db_id": "gas_company",
+      "question": "What are the headquarters with at least two companies in the banking industry?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2065,
+      "db_id": "party_people",
+      "question": "Show the member names which are in both the party with id 3 and the party with id 1."
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2066,
+      "db_id": "party_people",
+      "question": "Which member names are shared among members in the party with the id 3 and the party with the id 1?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2161,
+      "db_id": "formula_1",
+      "question": "List the forename and surname of all distinct drivers who once had laptime less than 93000 milliseconds?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2162,
+      "db_id": "formula_1",
+      "question": "What are the forenames and surnames of all unique drivers who had a lap time of less than 93000 milliseconds?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2163,
+      "db_id": "formula_1",
+      "question": "Find all the distinct id and nationality of drivers who have had laptime more than 100000 milliseconds?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2164,
+      "db_id": "formula_1",
+      "question": "What are the different driver ids and nationalities of all drivers who had a laptime of more than 100000 milliseconds?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2165,
+      "db_id": "formula_1",
+      "question": "What are the forename and surname of the driver who has the smallest laptime?"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 2166,
+      "db_id": "formula_1",
+      "question": "What is the forename and surname of the driver with the shortest laptime?"
+    }
+  ],
+  "gold_exec_fail_sample": [
+    {
+      "split": "train_spider",
+      "split_idx": 3153,
+      "db_id": "assets_maintenance",
+      "err": "OperationalError: no such table: Ref_Company_Types"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 4513,
+      "db_id": "document_management",
+      "err": "OperationalError: ORDER BY clause should come after INTERSECT not before"
+    },
+    {
+      "split": "train_spider",
+      "split_idx": 4514,
+      "db_id": "document_management",
+      "err": "OperationalError: ORDER BY clause should come after INTERSECT not before"
+    }
+  ],
+  "elapsed_s": 4.0,
+  "policy": "drop train questions whose gold result is empty (Approach C hacking guard)"
+}

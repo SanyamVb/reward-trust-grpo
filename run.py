@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Single entrypoint for local + Kaggle.
+
+1. Callers: Kaggle notebook / shell (`python run.py <cmd>`).
+2. Glob: no root run.py (only this new file).
+3. Orchestrates ops; Spider download + outputs JSON; no date fields required.
+4. User: reorganise for Kaggle single-script commands.
+
+Usage:
+  python run.py setup --gpu
+  python run.py test
+  python run.py c4 --smoke
+  python run.py paths
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+LAWSON_SRC = ROOT / "vendor" / "Text-to-SQL-Finetune" / "src"
+if LAWSON_SRC.is_dir() and str(LAWSON_SRC) not in sys.path:
+    sys.path.insert(0, str(LAWSON_SRC))
+
+
+def _paths():
+    from rl.paths import load_config, resolve_paths
+
+    return resolve_paths(load_config())
+
+
+def cmd_paths(_args: argparse.Namespace) -> None:
+    from rl.paths import on_kaggle
+
+    p = _paths()
+    print(f"on_kaggle={on_kaggle()}")
+    print(f"repo={p.repo}")
+    print(f"spider_data={p.spider_data}")
+    print(f"spider_eval={p.spider_eval}")
+    print(f"slice={p.slice_file} exists={p.slice_file.is_file()}")
+    print(f"outputs={p.outputs}")
+    print(f"vendor_lawson={p.vendor_lawson} exists={p.vendor_lawson.is_dir()}")
+
+
+def cmd_setup(args: argparse.Namespace) -> None:
+    from rl.ops.setup_data import run_setup
+
+    run_setup(
+        _paths(),
+        gpu=args.gpu,
+        skip_deps=args.skip_deps,
+        refresh_slice=args.refresh_slice,
+        with_evaluator=not args.no_evaluator,
+    )
+
+
+def cmd_test(args: argparse.Namespace) -> None:
+    target = args.target or "tests"
+    cmd = [sys.executable, "-m", "pytest", target, "-q"]
+    print("+", " ".join(cmd))
+    raise SystemExit(subprocess.call(cmd, cwd=str(ROOT)))
+
+
+def cmd_c4(args: argparse.Namespace) -> None:
+    from rl.ops.c4_infer import run_c4
+
+    run_c4(_paths(), smoke=not args.main, max_new_tokens=args.max_new_tokens)
+
+
+def cmd_c5(_args: argparse.Namespace) -> None:
+    print("C5 (one GRPO step) not implemented yet — next chunk after C4.")
+    raise SystemExit(2)
+
+
+def cmd_train(args: argparse.Namespace) -> None:
+    print(
+        f"train mode={args.mode} not implemented yet "
+        "(C6 short / C7 main / C8 ablation)."
+    )
+    raise SystemExit(2)
+
+
+def cmd_eval(_args: argparse.Namespace) -> None:
+    print("eval (C9) not implemented yet.")
+    raise SystemExit(2)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="run.py",
+        description="Reward-Trust GRPO — one command for Kaggle/local",
+    )
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sp = sub.add_parser("paths", help="Print resolved paths")
+    sp.set_defaults(func=cmd_paths)
+
+    sp = sub.add_parser("setup", help="Install deps + download Spider")
+    sp.add_argument("--gpu", action="store_true", help="Also pip install requirements-kaggle.txt")
+    sp.add_argument("--skip-deps", action="store_true")
+    sp.add_argument("--refresh-slice", action="store_true", help="Rebuild slice_300 + empty-gold")
+    sp.add_argument("--no-evaluator", action="store_true")
+    sp.set_defaults(func=cmd_setup)
+
+    sp = sub.add_parser("test", help="Run pytest (C2/C3)")
+    sp.add_argument("target", nargs="?", default="tests")
+    sp.set_defaults(func=cmd_test)
+
+    sp = sub.add_parser("c4", help="Load model + one greedy completion")
+    sp.add_argument("--smoke", action="store_true", default=True, help="0.5B smoke (default)")
+    sp.add_argument("--main", action="store_true", help="3B 4-bit instead of smoke")
+    sp.add_argument("--max-new-tokens", type=int, default=None)
+    sp.set_defaults(func=cmd_c4)
+
+    sp = sub.add_parser("c5", help="One GRPO optimizer step")
+    sp.set_defaults(func=cmd_c5)
+
+    sp = sub.add_parser("train", help="Short/main RL or ablation")
+    sp.add_argument("--mode", choices=["short", "main", "ablation"], default="short")
+    sp.set_defaults(func=cmd_train)
+
+    sp = sub.add_parser("eval", help="Held-out slice eval + failure gallery")
+    sp.set_defaults(func=cmd_eval)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

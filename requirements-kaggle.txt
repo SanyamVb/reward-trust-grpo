@@ -1,0 +1,15 @@
+# GPU stack for Kaggle (P100/T4/L4). Install AFTER requirements.txt.
+# Torch is usually preinstalled on Kaggle — pin only if missing.
+transformers>=4.46
+datasets>=2.20
+peft>=0.13
+trl>=0.14
+accelerate>=1.0
+bitsandbytes>=0.43
+sentencepiece>=0.2
+protobuf>=4.25
+matplotlib>=3.8
+sqlparse>=0.5
+nltk>=3.8
+func_timeout>=4.3
+# Unsloth is optional (C10); install separately if the image supports it.
