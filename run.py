@@ -85,10 +85,32 @@ def cmd_c5(args: argparse.Namespace) -> None:
 
 
 def cmd_train(args: argparse.Namespace) -> None:
-    print(
-        f"train mode={args.mode} not implemented yet "
-        "(C6 short / C7 main / C8 ablation)."
-    )
+    from rl.ops.c5_grpo import run_c6_short, run_grpo
+
+    smoke = not args.main
+    if args.mode == "short":
+        run_c6_short(
+            _paths(),
+            smoke=smoke,
+            max_steps=args.max_steps,
+            num_generations=args.num_generations,
+            limit=args.limit,
+        )
+        return
+    if args.mode == "main":
+        # C7 placeholder shaped like short but longer — full budget lands later.
+        run_grpo(
+            _paths(),
+            smoke=smoke,
+            max_steps=args.max_steps or 200,
+            num_generations=args.num_generations,
+            limit=args.limit,
+            run_name="c7_main_smoke" if smoke else "c7_main",
+            chunk="C7",
+            save_adapter=True,
+        )
+        return
+    print("ablation (C8 ladder vs binary+format) not implemented yet.")
     raise SystemExit(2)
 
 
@@ -134,6 +156,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("train", help="Short/main RL or ablation")
     sp.add_argument("--mode", choices=["short", "main", "ablation"], default="short")
+    sp.add_argument("--smoke", action="store_true", default=True)
+    sp.add_argument("--main", action="store_true", help="3B instead of 0.5B smoke")
+    sp.add_argument("--max-steps", type=int, default=None, help="Override steps (short default 30)")
+    sp.add_argument("--num-generations", type=int, default=None)
+    sp.add_argument("--limit", type=int, default=128, help="Max train prompts to load")
     sp.set_defaults(func=cmd_train)
 
     sp = sub.add_parser("eval", help="Held-out slice eval + failure gallery")

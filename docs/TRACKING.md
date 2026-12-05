@@ -9,8 +9,8 @@ Rule: one chunk → gate → next. Do not start the next chunk until the current
 | C2 Executor | done | pytest: timeout, DROP, multi-stmt, ORDER BY | 9/9 green; `rl/sql_exec.py` |
 | C3 Reward | done | 8 hand scores + advantage test | 14/14 with C2; `rl/reward.py`; adv≈[-0.59,-0.59,-0.30,1.49] |
 | C4 Model load | done | one greedy completion | Kaggle: `run.py c4 --smoke` OK 2026-12-05 |
-| C5 One GRPO step | doing | 1 step; VRAM; reward logs | `run.py c5 --smoke` implemented; verify on Kaggle |
-| C6 Short RL | todo | ~30 steps; curves readable | |
+| C5 One GRPO step | done | 1 step; VRAM; reward logs | Kaggle smoke OK 2026-12-05 (fp16 on T4) |
+| C6 Short RL | doing | ~30 steps; curves readable | `train --mode short`; verify on Kaggle |
 | C7 Main RL | todo | budgeted 3B run + checkpoints | |
 | C8 Ablation | todo | ladder vs binary+format matched budget | |
 | C9 Eval | todo | before/after + failure gallery draft | |
@@ -75,4 +75,4 @@ Clone: `vendor/Text-to-SQL-Finetune/` (MIT LICENSE verified).
 - Notebook: `notebooks/kaggle.ipynb`
 - Vendor Lawson nested `.git` removed (source vendored under `vendor/`)
 
-C4 verified on Kaggle. C5 code landed: `python run.py c5 --smoke` → `outputs/c5_smoke/`. Mark **done** after Kaggle confirms 1 step + metadata.
+C5 verified on Kaggle. C6 landed: `python run.py train --mode short` → `outputs/c6_short_smoke/` (curves.json/png, adapter). Mark done after Kaggle run.

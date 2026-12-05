@@ -1,9 +1,7 @@
-"""C5: one GRPO optimizer step with online SQL execution reward.
+"""GRPO training ops: C5 (1 step) and shared runner used by C6 short runs.
 
-1. Callers: run.py c5
-2. Glob: no prior c5_grpo.py
-3. Reads Spider train + sqlite; writes outputs/c5_*/reward_log.jsonl + c5_metadata.json
-4. User instruction: go
+Callers: run.py c5 / run.py train --mode short
+Writes outputs/<run>/reward_log.jsonl, metadata, curves.json(+png).
 """
 
 from __future__ import annotations
@@ -137,13 +135,76 @@ def _make_grpo_config(out_trainer: Path, *, max_steps: int, G: int, max_completi
     return GRPOConfig(**base)
 
 
-def run_c5(
+def write_reward_curves(reward_log: Path, out_dir: Path, group_size: int) -> Path:
+    """Bucket reward_log.jsonl into per-step means (format / valid / match / ladder)."""
+    rows = []
+    if reward_log.is_file():
+        for line in reward_log.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rows.append(json.loads(line))
+
+    steps = []
+    g = max(1, group_size)
+    for i in range(0, len(rows), g):
+        chunk = rows[i : i + g]
+        if not chunk:
+            continue
+        n = len(chunk)
+        steps.append(
+            {
+                "step": len(steps),
+                "n": n,
+                "mean_format": sum(r["format"] for r in chunk) / n,
+                "mean_valid": sum(1.0 if r.get("exec_ok") else 0.0 for r in chunk) / n,
+                "mean_match": sum(1.0 if r.get("rows_match") else 0.0 for r in chunk) / n,
+                "mean_ladder": sum(r["ladder"] for r in chunk) / n,
+                "mean_reward": sum(r["reward"] for r in chunk) / n,
+                "tied_rate": 1.0
+                if tied_group([float(r["reward"]) for r in chunk])
+                else 0.0,
+            }
+        )
+
+    curves = {"group_size": g, "n_completions": len(rows), "steps": steps}
+    curves_path = out_dir / "curves.json"
+    curves_path.write_text(json.dumps(curves, indent=2), encoding="utf-8")
+    print(f"wrote {curves_path} ({len(steps)} step buckets)")
+
+    try:
+        import matplotlib.pyplot as plt
+
+        xs = [s["step"] for s in steps]
+        if xs:
+            fig, ax = plt.subplots(figsize=(8, 4))
+            ax.plot(xs, [s["mean_format"] for s in steps], label="format")
+            ax.plot(xs, [s["mean_valid"] for s in steps], label="valid (exec_ok)")
+            ax.plot(xs, [s["mean_match"] for s in steps], label="match")
+            ax.plot(xs, [s["mean_ladder"] for s in steps], label="ladder")
+            ax.set_xlabel("reward-batch index (~optimizer step)")
+            ax.set_ylabel("mean")
+            ax.legend()
+            ax.set_title("GRPO reward components")
+            fig.tight_layout()
+            png = out_dir / "curves.png"
+            fig.savefig(png, dpi=120)
+            plt.close(fig)
+            print(f"wrote {png}")
+    except Exception as e:  # noqa: BLE001
+        print(f"WARN: could not plot curves ({e})")
+
+    return curves_path
+
+
+def run_grpo(
     paths: Paths,
     *,
     smoke: bool = True,
     max_steps: int = 1,
     num_generations: int | None = None,
     limit: int = 16,
+    run_name: str | None = None,
+    chunk: str = "C5",
+    save_adapter: bool = False,
 ) -> Path:
     for p in ensure_pythonpath():
         if p not in sys.path:
@@ -175,14 +236,16 @@ def run_c5(
             raise ImportError(
                 "Incompatible torchao on this image. Fix with:\n"
                 "  pip install -U 'torchao>=0.16.0'\n"
-                "then re-run: python run.py c5 --smoke"
+                "then re-run training"
             ) from e
         raise ImportError("GPU stack missing. On Kaggle: python run.py setup --gpu") from e
 
     if not torch.cuda.is_available():
-        print("WARN: CUDA not available — C5 will be very slow / may OOM on CPU")
+        print("WARN: CUDA not available — GRPO will be very slow / may OOM on CPU")
 
-    out = paths.outputs / ("c5_smoke" if smoke else "c5_main")
+    if run_name is None:
+        run_name = "c5_smoke" if smoke else "c5_main"
+    out = paths.outputs / run_name
     out.mkdir(parents=True, exist_ok=True)
     reward_log = out / "reward_log.jsonl"
     if reward_log.exists():
@@ -215,11 +278,13 @@ def run_c5(
     reward_state = {
         "n": 0,
         "sums": {"ladder": 0.0, "format": 0.0, "execution": 0.0, "result": 0.0, "binary": 0.0},
+        "batch": 0,
     }
 
     def sql_reward(completions, db_id, gold_sql, **kwargs):
         texts = [_completion_text(c) for c in completions]
         rewards = []
+        batch_i = reward_state["batch"]
         for text, db, gold in zip(texts, db_id, gold_sql):
             db_file = db_path_for(paths, db)
             br = score_sql(
@@ -238,6 +303,7 @@ def run_c5(
             reward_state["sums"]["result"] += br.result
             reward_state["sums"]["binary"] += br.binary
             rec = {
+                "batch": batch_i,
                 "reward_mode": reward_mode,
                 "reward": r,
                 "format": br.format,
@@ -255,14 +321,18 @@ def run_c5(
             with reward_log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
 
+        reward_state["batch"] += 1
         if len(rewards) >= 2:
             print(
-                f"reward_batch n={len(rewards)} mean={sum(rewards)/len(rewards):.3f} "
+                f"reward_batch#{batch_i} n={len(rewards)} mean={sum(rewards)/len(rewards):.3f} "
                 f"tied={tied_group(rewards)} rewards={rewards}"
             )
         return rewards
 
-    print(f"Starting GRPO: model={model_name} steps={max_steps} G={G} lora_r={lora_r} mode={reward_mode}")
+    print(
+        f"Starting GRPO [{chunk}]: model={model_name} steps={max_steps} "
+        f"G={G} lora_r={lora_r} mode={reward_mode} out={out}"
+    )
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
         torch.cuda.synchronize()
@@ -283,14 +353,21 @@ def run_c5(
     result = trainer.train()
     elapsed = time.time() - t0
 
+    if save_adapter:
+        adapter_dir = out / "adapter"
+        trainer.save_model(str(adapter_dir))
+        print(f"saved adapter → {adapter_dir}")
+
     peak_gb = None
     if torch.cuda.is_available():
         torch.cuda.synchronize()
         peak_gb = round(torch.cuda.max_memory_allocated() / (1024**3), 2)
 
+    curves_path = write_reward_curves(reward_log, out, G)
+
     n = max(1, reward_state["n"])
     meta = {
-        "chunk": "C5",
+        "chunk": chunk,
         "model": model_name,
         "smoke": smoke,
         "max_steps": max_steps,
@@ -300,6 +377,7 @@ def run_c5(
         "reward_mode": reward_mode,
         "n_train_rows": len(rows),
         "n_reward_calls": reward_state["n"],
+        "n_reward_batches": reward_state["batch"],
         "mean_format": reward_state["sums"]["format"] / n,
         "mean_execution": reward_state["sums"]["execution"] / n,
         "mean_result": reward_state["sums"]["result"] / n,
@@ -309,10 +387,56 @@ def run_c5(
         "peak_gpu_mem_gb": peak_gb,
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "train_loss": getattr(result, "training_loss", None),
+        "curves": str(curves_path),
     }
-    meta_path = out / "c5_metadata.json"
+    meta_path = out / "metadata.json"
+    # Keep C5 filename for backward compatibility
+    if chunk == "C5":
+        (out / "c5_metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     print(json.dumps(meta, indent=2))
     print(f"wrote {meta_path}")
     print(f"reward log: {reward_log}")
     return meta_path
+
+
+def run_c5(
+    paths: Paths,
+    *,
+    smoke: bool = True,
+    max_steps: int = 1,
+    num_generations: int | None = None,
+    limit: int = 16,
+) -> Path:
+    return run_grpo(
+        paths,
+        smoke=smoke,
+        max_steps=max_steps,
+        num_generations=num_generations,
+        limit=limit,
+        run_name="c5_smoke" if smoke else "c5_main",
+        chunk="C5",
+        save_adapter=False,
+    )
+
+
+def run_c6_short(
+    paths: Paths,
+    *,
+    smoke: bool = True,
+    max_steps: int | None = None,
+    num_generations: int | None = None,
+    limit: int = 128,
+) -> Path:
+    """C6 gate: ~30 steps with readable reward curves."""
+    steps = 30 if max_steps is None else max_steps
+    return run_grpo(
+        paths,
+        smoke=smoke,
+        max_steps=steps,
+        num_generations=num_generations,
+        limit=limit,
+        run_name="c6_short_smoke" if smoke else "c6_short_main",
+        chunk="C6",
+        save_adapter=True,
+    )

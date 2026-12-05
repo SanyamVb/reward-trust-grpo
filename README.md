@@ -18,8 +18,9 @@ python run.py setup --gpu          # deps + Spider → /kaggle/working/t2s-data
 python run.py test                 # C2/C3 CPU tests
 python run.py c4 --smoke           # load 0.5B, one greedy SQL, score reward
 python run.py c5 --smoke           # 1 GRPO step + reward log + peak VRAM
+python run.py train --mode short   # C6: ~30 steps + curves.png / curves.json
 # later:
-# python run.py train --mode short
+# python run.py train --mode main
 # python run.py eval
 ```
 
@@ -51,7 +52,8 @@ python run.py paths
 | `python run.py paths` | show resolved paths |
 | `python run.py c4 [--smoke\|--main]` | C4 model load + 1 greedy completion |
 | `python run.py c5 [--smoke\|--main]` | C5 one GRPO step + reward/VRAM logs |
-| `python run.py train --mode short\|main\|ablation` | C6–C8 (WIP) |
+| `python run.py train --mode short` | C6 ~30 steps + reward curves |
+| `python run.py train --mode main\|ablation` | C7/C8 (partial / WIP) |
 | `python run.py eval` | C9 (WIP) |
 
 ## Layout
