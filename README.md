@@ -17,8 +17,8 @@ cd reward-trust-grpo
 python run.py setup --gpu          # deps + Spider → /kaggle/working/t2s-data
 python run.py test                 # C2/C3 CPU tests
 python run.py c4 --smoke           # load 0.5B, one greedy SQL, score reward
+python run.py c5 --smoke           # 1 GRPO step + reward log + peak VRAM
 # later:
-# python run.py c5
 # python run.py train --mode short
 # python run.py eval
 ```
@@ -50,7 +50,7 @@ python run.py paths
 | `python run.py test` | pytest (`rl/sql_exec`, `rl/reward`) |
 | `python run.py paths` | show resolved paths |
 | `python run.py c4 [--smoke\|--main]` | C4 model load + 1 greedy completion |
-| `python run.py c5` | C5 one GRPO step (WIP) |
+| `python run.py c5 [--smoke\|--main]` | C5 one GRPO step + reward/VRAM logs |
 | `python run.py train --mode short\|main\|ablation` | C6–C8 (WIP) |
 | `python run.py eval` | C9 (WIP) |
 

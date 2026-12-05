@@ -72,9 +72,16 @@ def cmd_c4(args: argparse.Namespace) -> None:
     run_c4(_paths(), smoke=not args.main, max_new_tokens=args.max_new_tokens)
 
 
-def cmd_c5(_args: argparse.Namespace) -> None:
-    print("C5 (one GRPO step) not implemented yet — next chunk after C4.")
-    raise SystemExit(2)
+def cmd_c5(args: argparse.Namespace) -> None:
+    from rl.ops.c5_grpo import run_c5
+
+    run_c5(
+        _paths(),
+        smoke=not args.main,
+        max_steps=args.max_steps,
+        num_generations=args.num_generations,
+        limit=args.limit,
+    )
 
 
 def cmd_train(args: argparse.Namespace) -> None:
@@ -118,6 +125,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_c4)
 
     sp = sub.add_parser("c5", help="One GRPO optimizer step")
+    sp.add_argument("--smoke", action="store_true", default=True, help="0.5B smoke (default)")
+    sp.add_argument("--main", action="store_true", help="3B instead of smoke")
+    sp.add_argument("--max-steps", type=int, default=1)
+    sp.add_argument("--num-generations", type=int, default=None, help="Group size G (default 4 smoke / 8 main)")
+    sp.add_argument("--limit", type=int, default=16, help="Max train prompts to load")
     sp.set_defaults(func=cmd_c5)
 
     sp = sub.add_parser("train", help="Short/main RL or ablation")

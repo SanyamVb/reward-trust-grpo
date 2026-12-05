@@ -8,8 +8,8 @@ Rule: one chunk → gate → next. Do not start the next chunk until the current
 | C1 Data | done | Spider paths work; empty-gold count; slice_300.json | T2S_DATA=~/t2s-data/data; empty_gold=1616/8659; slice seed=42; git commit when asked |
 | C2 Executor | done | pytest: timeout, DROP, multi-stmt, ORDER BY | 9/9 green; `rl/sql_exec.py` |
 | C3 Reward | done | 8 hand scores + advantage test | 14/14 with C2; `rl/reward.py`; adv≈[-0.59,-0.59,-0.30,1.49] |
-| C4 Model load | todo | one greedy completion | |
-| C5 One GRPO step | todo | 1 step; VRAM; reward logs | |
+| C4 Model load | done | one greedy completion | Kaggle: `run.py c4 --smoke` OK 2026-12-05 |
+| C5 One GRPO step | doing | 1 step; VRAM; reward logs | `run.py c5 --smoke` implemented; verify on Kaggle |
 | C6 Short RL | todo | ~30 steps; curves readable | |
 | C7 Main RL | todo | budgeted 3B run + checkpoints | |
 | C8 Ablation | todo | ladder vs binary+format matched budget | |
@@ -75,4 +75,4 @@ Clone: `vendor/Text-to-SQL-Finetune/` (MIT LICENSE verified).
 - Notebook: `notebooks/kaggle.ipynb`
 - Vendor Lawson nested `.git` removed (source vendored under `vendor/`)
 
-Next: **C4 on Kaggle** — `python run.py setup --gpu && python run.py c4 --smoke`
+C4 verified on Kaggle. C5 code landed: `python run.py c5 --smoke` → `outputs/c5_smoke/`. Mark **done** after Kaggle confirms 1 step + metadata.
