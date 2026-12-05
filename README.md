@@ -1,80 +1,75 @@
-# Reward-Trust GRPO (Text-to-SQL)
+# Reward-Trust GRPO — Text-to-SQL
 
-Approach C take-home: **reward reliability** for GRPO on Spider (ladder vs binary+format), built on [Lawson-Darrow/Text-to-SQL-Finetune](https://github.com/Lawson-Darrow/Text-to-SQL-Finetune) (MIT).
+GRPO fine-tuning for Text-to-SQL on Spider, with the question kept explicit: **when training reward moves, does held-out execution accuracy move with it?**
 
-One entrypoint: **`python run.py <cmd>`** — works locally and on **Kaggle**.
+Built on [Lawson-Darrow/Text-to-SQL-Finetune](https://github.com/Lawson-Darrow/Text-to-SQL-Finetune) (MIT).
 
-## Kaggle (GPU)
+**Hardware:** Kaggle Tesla T4. Main run: Qwen2.5-Coder-3B-Instruct, 4-bit QLoRA, 200 GRPO steps, group size 8 (~53 min, peak ~4.6 GB). Ablation: 0.5B, 30 steps × G=4, matched completion budget.
 
-1. New notebook → **GPU** accelerator (T4/P100/L4).
-2. Internet **on** (HF model + Spider download).
-3. Run:
+---
+
+## Results
+
+### Held-out (frozen 300 Spider-dev IDs, greedy)
+
+| | Base 3B | After RL | Δ |
+|---|---:|---:|---:|
+| Execution accuracy | 60.3% | **65.7%** | **+5.3 pp** |
+| Runs without error | 84.0% | 90.0% | +6.0 pp |
+| Valid-wrong | 23.7% | 24.3% | +0.7 pp |
+| Mean ladder | 3.46 | 3.84 | +0.38 |
+
+**Valid-wrong** = SQL that executes but returns the wrong rows (silent failure — looks like an answer, isn’t). Honest read: execution accuracy and mean ladder both rose, but valid-wrong did not fall (23.7% → 24.3%). Reward gains here are not the same as fewer quiet mistakes.
+
+Paired on the same 300 questions: **27 fixed**, **11 regressed**, net **+16**.
+
+![Held-out before vs after](docs/figures/heldout_before_after.png)
+
+![Paired outcomes](docs/figures/heldout_paired.png)
+
+![Held-out ladder](docs/figures/heldout_ladder.png)
+
+### Train signal (3B run)
+
+Online reward is noisy per step (each point is one prompt’s group). Rolling means and step windows both drift up, then plateau.
+
+![Train rolling match and ladder](docs/figures/train_rolling.png)
+
+![Train match by window](docs/figures/train_match_windows.png)
+
+| Step window | Mean match | Mean ladder |
+|---|---:|---:|
+| 0–49 | 67.7% | 3.95 |
+| 50–99 | 72.3% | 4.22 |
+| 100–149 | 77.0% | 4.57 |
+| 150–199 | 77.2% | 4.57 |
+
+### Reward ablation (matched budget)
+
+Same model (0.5B), steps, group size, seed, and prompt cap. One arm optimized the **ladder** (−1 / 0 / +6); the other **binary+format** (+1 match else 0, +0.1 if parseable). 120 completions per arm.
+
+| Online metric | Ladder arm | Binary+format arm |
+|---|---:|---:|
+| Mean ladder | **1.53** | 1.27 |
+| Mean binary | **0.43** | 0.40 |
+| Format | **0.98** | 0.97 |
+| Wall time | 140s | 161s |
+
+![Ablation online](docs/figures/ablation_online.png)
+
+---
+
+## Run
 
 ```bash
 git clone https://github.com/SanyamVb/reward-trust-grpo.git
 cd reward-trust-grpo
 
-python run.py setup --gpu          # deps + Spider → /kaggle/working/t2s-data
-python run.py test                 # C2/C3 CPU tests
-python run.py c4 --smoke           # load 0.5B, one greedy SQL, score reward
-python run.py c5 --smoke           # 1 GRPO step + reward log + peak VRAM
-python run.py train --mode short   # C6: ~30 steps + curves.png / curves.json
-# later:
-# python run.py train --mode main
-# python run.py eval
-```
-
-Or open [`notebooks/kaggle.ipynb`](notebooks/kaggle.ipynb).
-
-Outputs: `/kaggle/working/outputs/` on Kaggle, or `./outputs/` locally.
-
-### Optional: attach Spider as a Kaggle dataset
-
-```bash
-export T2S_DATA=/kaggle/input/<your-spider-dataset>/data
-python run.py setup --gpu --skip-deps
-```
-
-## Local
-
-```bash
-python run.py setup                 # CPU deps + Spider → ~/t2s-data
+python run.py setup --gpu    # deps + Spider (use --gpu on Kaggle)
 python run.py test
-python run.py paths
+python run.py train --mode main --main    # 3B GRPO
+python run.py train --mode ablation       # ladder vs binary+format (0.5B)
+python run.py eval --main                 # held-out before/after
 ```
 
-## Commands
-
-| Command | What it does |
-|---|---|
-| `python run.py setup [--gpu] [--refresh-slice]` | pip + Spider (+ evaluator) |
-| `python run.py test` | pytest (`rl/sql_exec`, `rl/reward`) |
-| `python run.py paths` | show resolved paths |
-| `python run.py c4 [--smoke\|--main]` | C4 model load + 1 greedy completion |
-| `python run.py c5 [--smoke\|--main]` | C5 one GRPO step + reward/VRAM logs |
-| `python run.py train --mode short` | C6 ~30 steps + reward curves |
-| `python run.py train --mode main` | C7 main GRPO (3B with `--main`) |
-| `python run.py train --mode ablation` | C8 ladder vs binary+format (matched budget; default 0.5B) |
-| `python run.py eval --main` | C9 held-out slice before/after + failure gallery |
-| `python run.py eval` | C9 (WIP) |
-
-## Layout
-
-```
-run.py                 # ← only command you need
-configs/default.yaml
-rl/                    # reward + executor + path helpers + ops
-vendor/Text-to-SQL-Finetune/   # Lawson SFT base (MIT)
-data/slice_300.json    # frozen eval IDs (seed 42)
-tests/
-docs/TRACKING.md       # chunk gates C0–C12
-```
-
-## Env overrides
-
-| Var | Default (local) | Default (Kaggle) |
-|---|---|---|
-| `T2S_HOME` | `~/t2s-data` | `/kaggle/working/t2s-data` |
-| `T2S_DATA` | `$T2S_HOME/data` | same |
-| `T2S_EVAL` | `$T2S_HOME/test-suite-sql-eval` | same |
-| `RT_OUTPUTS` | `./outputs` | `/kaggle/working/outputs` |
+`python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.

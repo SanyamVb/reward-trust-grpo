@@ -125,12 +125,26 @@ def cmd_train(args: argparse.Namespace) -> None:
 
 
 def cmd_eval(args: argparse.Namespace) -> None:
-    # Callers: CLI `python run.py eval --main`. Implements C9 via rl.ops.c9_eval.
+    # Callers: CLI `python run.py eval [--main] [--retry]`.
     from pathlib import Path
+
+    adapter = Path(args.adapter) if args.adapter else None
+    if getattr(args, "retry", False):
+        from rl.ops.retry_eval import run_retry_eval
+
+        run_retry_eval(
+            _paths(),
+            smoke=not args.main,
+            limit=args.limit,
+            adapter=adapter,
+            max_turns=args.max_turns,
+            skip_base=args.skip_base,
+            skip_rl=args.skip_rl,
+        )
+        return
 
     from rl.ops.c9_eval import run_c9
 
-    adapter = Path(args.adapter) if args.adapter else None
     run_c9(
         _paths(),
         smoke=not args.main,
@@ -188,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--limit", type=int, default=128, help="Max train prompts to load")
     sp.set_defaults(func=cmd_train)
 
-    sp = sub.add_parser("eval", help="Held-out slice eval + failure gallery")
+    sp = sub.add_parser("eval", help="Held-out slice eval (+ optional DB-error retry)")
     ge = sp.add_mutually_exclusive_group()
     ge.add_argument("--smoke", action="store_true", help="0.5B (default if neither flag)")
     ge.add_argument("--main", action="store_true", help="3B (+ C7 adapter) instead of smoke")
@@ -200,6 +214,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("--skip-base", action="store_true", help="Only eval RL adapter arm")
     sp.add_argument("--skip-rl", action="store_true", help="Only eval base model arm")
+    sp.add_argument(
+        "--retry",
+        action="store_true",
+        help="Self-correction: retry on parse/DB error (up to --max-turns), base vs RL",
+    )
+    sp.add_argument("--max-turns", type=int, default=3, help="Max attempts when --retry")
     sp.set_defaults(func=cmd_eval)
 
     return p
