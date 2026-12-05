@@ -47,6 +47,7 @@ data.zip
 
 # Kaggle output bundles (adapters live under outputs/)
 c7_main_bundle.zip
+c9_eval_bundle.zip
 *_bundle.zip
 
 # OS

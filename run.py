@@ -85,7 +85,8 @@ def cmd_c5(args: argparse.Namespace) -> None:
 
 
 def cmd_train(args: argparse.Namespace) -> None:
-    from rl.ops.c5_grpo import run_c6_short, run_grpo
+    # Callers: CLI `python run.py train --mode short|main|ablation`.
+    from rl.ops.c5_grpo import run_c6_short, run_c8_ablation, run_grpo
 
     smoke = not args.main
     if args.mode == "short":
@@ -98,7 +99,6 @@ def cmd_train(args: argparse.Namespace) -> None:
         )
         return
     if args.mode == "main":
-        # C7 placeholder shaped like short but longer — full budget lands later.
         run_grpo(
             _paths(),
             smoke=smoke,
@@ -110,7 +110,17 @@ def cmd_train(args: argparse.Namespace) -> None:
             save_adapter=True,
         )
         return
-    print("ablation (C8 ladder vs binary+format) not implemented yet.")
+    if args.mode == "ablation":
+        # C8: ladder vs binary+format, matched completion budget (default 0.5B).
+        run_c8_ablation(
+            _paths(),
+            smoke=smoke,
+            max_steps=args.max_steps,
+            num_generations=args.num_generations,
+            limit=args.limit,
+        )
+        return
+    print(f"unknown train mode: {args.mode}")
     raise SystemExit(2)
 
 

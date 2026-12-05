@@ -53,7 +53,9 @@ python run.py paths
 | `python run.py c4 [--smoke\|--main]` | C4 model load + 1 greedy completion |
 | `python run.py c5 [--smoke\|--main]` | C5 one GRPO step + reward/VRAM logs |
 | `python run.py train --mode short` | C6 ~30 steps + reward curves |
-| `python run.py train --mode main\|ablation` | C7/C8 (partial / WIP) |
+| `python run.py train --mode main` | C7 main GRPO (3B with `--main`) |
+| `python run.py train --mode ablation` | C8 ladder vs binary+format (matched budget; default 0.5B) |
+| `python run.py eval --main` | C9 held-out slice before/after + failure gallery |
 | `python run.py eval` | C9 (WIP) |
 
 ## Layout

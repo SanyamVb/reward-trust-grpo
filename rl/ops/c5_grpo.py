@@ -302,6 +302,16 @@ def write_reward_curves(reward_log: Path, out_dir: Path, group_size: int) -> Pat
     return curves_path
 
 
+def _normalize_reward_mode(mode: str | None) -> str:
+    """Map CLI/config aliases onto ladder | binary_format."""
+    m = (mode or "ladder").strip().lower().replace("+", "_").replace("-", "_")
+    if m == "ladder":
+        return "ladder"
+    if m in {"binary", "binary_format", "binaryformat"}:
+        return "binary_format"
+    raise ValueError(f"unknown reward mode: {mode!r} (use ladder|binary_format)")
+
+
 def run_grpo(
     paths: Paths,
     *,
@@ -312,7 +322,9 @@ def run_grpo(
     run_name: str | None = None,
     chunk: str = "C5",
     save_adapter: bool = False,
+    reward_mode: str | None = None,
 ) -> Path:
+    # Callers: run.py train/c5; run_c6_short; run_c8_ablation (passes reward_mode).
     for p in ensure_pythonpath():
         if p not in sys.path:
             sys.path.insert(0, p)
@@ -320,7 +332,11 @@ def run_grpo(
     cfg = load_config()
     model_name = cfg["model"]["smoke"] if smoke else cfg["model"]["main"]
     gcfg = cfg["grpo"]
-    reward_mode = cfg.get("reward", {}).get("mode", "ladder")
+    reward_mode = _normalize_reward_mode(
+        reward_mode
+        if reward_mode is not None
+        else cfg.get("reward", {}).get("mode", "ladder")
+    )
     G = int(num_generations or (4 if smoke else int(gcfg["group_size"])))
     G = max(2, G)
     max_prompt_tokens = int(gcfg.get("max_prompt_tokens", 1024))
@@ -411,7 +427,7 @@ def run_grpo(
                 pred_timeout_s=float(gcfg.get("pred_timeout_s", 2.0)),
                 gold_timeout_s=float(gcfg.get("gold_timeout_s", 10.0)),
             )
-            r = br.ladder if reward_mode == "ladder" else br.binary
+            r = br.ladder if reward_mode == "ladder" else br.binary  # binary_format arm
             rewards.append(float(r))
             reward_state["n"] += 1
             reward_state["sums"]["ladder"] += br.ladder
@@ -563,3 +579,92 @@ def run_c6_short(
         chunk="C6",
         save_adapter=True,
     )
+
+
+def run_c8_ablation(
+    paths: Paths,
+    *,
+    smoke: bool = True,
+    max_steps: int | None = None,
+    num_generations: int | None = None,
+    limit: int = 128,
+) -> Path:
+    """C8: ladder vs binary+format under a matched GRPO completion budget.
+
+    Match: optimizer steps × prompts-per-step × G (same seed=42, LoRA, lengths).
+    Default: 0.5B smoke, 30 steps, G=4 — wall-clock is intentionally unmatched.
+    """
+    steps = 30 if max_steps is None else max_steps
+    G = int(num_generations or (4 if smoke else 8))
+    tag = "smoke" if smoke else "main"
+    arms = (
+        ("ladder", f"c8_ladder_{tag}"),
+        ("binary_format", f"c8_binary_{tag}"),
+    )
+    metas: dict[str, dict] = {}
+    for mode, run_name in arms:
+        print(f"\n=== C8 arm: reward_mode={mode} run={run_name} ===")
+        meta_path = run_grpo(
+            paths,
+            smoke=smoke,
+            max_steps=steps,
+            num_generations=G,
+            limit=limit,
+            run_name=run_name,
+            chunk="C8",
+            save_adapter=True,
+            reward_mode=mode,
+        )
+        metas[mode] = json.loads(meta_path.read_text(encoding="utf-8"))
+
+    # Completion budget (design: steps × prompts-per-step × G). With our TRL
+    # setup, each optimizer step scores exactly G completions → steps × G.
+    budget = {
+        "optimizer_steps": steps,
+        "num_generations": G,
+        "n_train_rows_cap": limit,
+        "completions_per_arm": steps * G,
+        "seed": 42,
+        "matched_on": "optimizer_steps × group_size (completions), seed, model, LoRA, lengths",
+        "not_matched_on": "wall_clock",
+    }
+    summary = {
+        "chunk": "C8",
+        "smoke": smoke,
+        "budget": budget,
+        "arms": metas,
+        "compare": {
+            "mean_ladder_online": {
+                "ladder_arm": metas["ladder"].get("mean_ladder"),
+                "binary_arm": metas["binary_format"].get("mean_ladder"),
+            },
+            "mean_binary_online": {
+                "ladder_arm": metas["ladder"].get("mean_binary"),
+                "binary_arm": metas["binary_format"].get("mean_binary"),
+            },
+            "mean_format": {
+                "ladder_arm": metas["ladder"].get("mean_format"),
+                "binary_arm": metas["binary_format"].get("mean_format"),
+            },
+            "train_seconds": {
+                "ladder_arm": metas["ladder"].get("train_seconds"),
+                "binary_arm": metas["binary_format"].get("train_seconds"),
+            },
+            "adapters": {
+                "ladder": metas["ladder"].get("adapter"),
+                "binary_format": metas["binary_format"].get("adapter"),
+            },
+        },
+        "note": (
+            "Online means are under each arm's training reward. "
+            "Held-out EX compare: python run.py eval --smoke --adapter <path> "
+            "(run once per adapter; prefer same --limit)."
+        ),
+    }
+    out = paths.outputs / f"c8_ablation_{tag}"
+    out.mkdir(parents=True, exist_ok=True)
+    summary_path = out / "summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+    print(f"wrote {summary_path}")
+    return summary_path
