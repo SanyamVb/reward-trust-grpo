@@ -83,18 +83,44 @@ def _build_train_rows(
     return rows
 
 
-def _amp_flags() -> dict:
-    """T4/P100 are CC < 8.0 — bf16 gemm is unsupported; use fp16 instead."""
+def _cuda_major() -> int | None:
     import torch
 
     if not torch.cuda.is_available():
+        return None
+    return torch.cuda.get_device_capability(0)[0]
+
+
+def _amp_flags(*, quantized: bool = False) -> dict:
+    """Pick Trainer AMP flags.
+
+    T4/P100 (CC < 8): no bf16. With 4-bit QLoRA, also disable fp16 GradScaler —
+    PEFT adapters often inherit config.torch_dtype=bf16 from the model card and
+    GradScaler then crashes on unscale_. Adapters train in fp32 instead.
+    """
+    major = _cuda_major()
+    if major is None:
         return {"bf16": False, "fp16": False}
-    major, minor = torch.cuda.get_device_capability(0)
     if major >= 8:
-        print(f"AMP: bf16 (CUDA CC {major}.{minor})")
+        print(f"AMP: bf16 (CUDA CC {major}.x)")
         return {"bf16": True, "fp16": False}
-    print(f"AMP: fp16 (CUDA CC {major}.{minor} < 8.0; bf16 unsupported)")
+    if quantized:
+        print(f"AMP: off (CUDA CC {major}.x + 4-bit; avoid GradScaler/bf16)")
+        return {"bf16": False, "fp16": False}
+    print(f"AMP: fp16 (CUDA CC {major}.x < 8.0; bf16 unsupported)")
     return {"bf16": False, "fp16": True}
+
+
+def _compute_dtype(*, quantized: bool = False):
+    """Compute dtype for weights/bnb; never bf16 on CC < 8."""
+    import torch
+
+    major = _cuda_major()
+    if major is not None and major >= 8:
+        return torch.bfloat16
+    if quantized or (major is not None and major < 8):
+        return torch.float16
+    return torch.float32
 
 
 def _make_grpo_config(
@@ -104,6 +130,7 @@ def _make_grpo_config(
     G: int,
     max_completion: int,
     max_prompt_length: int,
+    quantized: bool = False,
 ):
     from trl import GRPOConfig
 
@@ -119,7 +146,7 @@ def _make_grpo_config(
         report_to="none",
         remove_unused_columns=False,
         seed=42,
-        **_amp_flags(),
+        **_amp_flags(quantized=quantized),
     )
     # Prefer disabling checkpoints for a 1-step smoke; set prompt cap when supported.
     for extra in (
@@ -137,31 +164,28 @@ def _make_grpo_config(
     return GRPOConfig(**base)
 
 
-def _compute_dtype():
-    """Match AMP: bf16 only on CC>=8.0; T4 must stay float16 end-to-end."""
+def _will_use_4bit(*, smoke: bool, cfg: dict) -> bool:
     import torch
 
-    flags = _amp_flags()
-    if flags.get("bf16"):
-        return torch.bfloat16
-    if flags.get("fp16"):
-        return torch.float16
-    return torch.float32
+    return (not smoke) and bool(cfg.get("model", {}).get("load_in_4bit")) and torch.cuda.is_available()
 
 
 def _load_policy_model(model_name: str, *, smoke: bool, cfg: dict):
-    """Load causal LM; apply 4-bit for --main when configured (T4-friendly)."""
+    """Load causal LM; apply 4-bit for --main when configured (T4-friendly).
+
+    Returns (model, used_4bit).
+    """
     import torch
     from transformers import AutoModelForCausalLM
 
     kwargs: dict = {}
-    dtype = _compute_dtype()
-    use_4bit = (not smoke) and bool(cfg.get("model", {}).get("load_in_4bit")) and torch.cuda.is_available()
+    use_4bit = _will_use_4bit(smoke=smoke, cfg=cfg)
+    dtype = _compute_dtype(quantized=use_4bit)
     if use_4bit:
         try:
             from transformers import BitsAndBytesConfig
 
-            # Default bnb compute dtype is bf16 — GradScaler then crashes on T4.
+            # Default bnb compute dtype is bf16 — bad on T4.
             kwargs["quantization_config"] = BitsAndBytesConfig(
                 load_in_4bit=True,
                 bnb_4bit_compute_dtype=dtype,
@@ -169,18 +193,53 @@ def _load_policy_model(model_name: str, *, smoke: bool, cfg: dict):
                 bnb_4bit_use_double_quant=True,
             )
             kwargs["device_map"] = "auto"
-            kwargs["torch_dtype"] = dtype
+            # transformers 5.x prefers dtype=; keep torch_dtype fallback.
+            kwargs["dtype"] = dtype
             print(f"Loading {model_name} with 4-bit nf4 compute_dtype={dtype}")
         except Exception as e:  # noqa: BLE001
             print(f"WARN: 4-bit unavailable ({e}); falling back to full weights")
             use_4bit = False
+            kwargs = {}
     if not use_4bit:
+        dtype = _compute_dtype(quantized=False)
         if dtype in (torch.bfloat16, torch.float16):
-            kwargs["torch_dtype"] = dtype
+            kwargs["dtype"] = dtype
         if torch.cuda.is_available():
             kwargs["device_map"] = "auto"
-        print(f"Loading {model_name} dtype={kwargs.get('torch_dtype', 'default')}")
-    return AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
+        print(f"Loading {model_name} dtype={kwargs.get('dtype', 'default')}")
+    try:
+        model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
+    except TypeError:
+        # Older transformers: dtype= unknown → torch_dtype=
+        if "dtype" in kwargs:
+            kwargs["torch_dtype"] = kwargs.pop("dtype")
+        model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
+    # Stop PEFT from inheriting model-card bf16 on T4.
+    if hasattr(model, "config"):
+        model.config.torch_dtype = dtype
+    return model, use_4bit
+
+
+def _wrap_peft(model, peft_config, *, quantized: bool):
+    """Apply LoRA; for QLoRA cast trainable weights to fp32 (GradScaler-safe)."""
+    import torch
+    from peft import get_peft_model, prepare_model_for_kbit_training
+
+    if quantized:
+        try:
+            model = prepare_model_for_kbit_training(model)
+        except Exception as e:  # noqa: BLE001
+            print(f"WARN: prepare_model_for_kbit_training failed ({e})")
+    model = get_peft_model(model, peft_config)
+    if quantized:
+        n = 0
+        for p in model.parameters():
+            if p.requires_grad and p.dtype != torch.float32:
+                p.data = p.data.to(torch.float32)
+                n += 1
+        print(f"QLoRA: cast {n} trainable tensors to float32")
+    model.print_trainable_parameters()
+    return model
 
 
 def write_reward_curves(reward_log: Path, out_dir: Path, group_size: int) -> Path:
@@ -319,14 +378,19 @@ def run_grpo(
         target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
     )
 
+    model, used_4bit = _load_policy_model(model_name, smoke=smoke, cfg=cfg)
+    # Wrap LoRA here (not via GRPOTrainer peft_config): older TRL casts QLoRA
+    # adapters to bf16 even when fp16=True, which breaks GradScaler on T4.
+    model = _wrap_peft(model, peft_config, quantized=used_4bit)
+
     grpo_args = _make_grpo_config(
         out / "trainer",
         max_steps=max_steps,
         G=G,
         max_completion=max_completion,
         max_prompt_length=max_prompt_tokens,
+        quantized=used_4bit,
     )
-    model = _load_policy_model(model_name, smoke=smoke, cfg=cfg)
 
     reward_state = {
         "n": 0,
@@ -396,7 +460,6 @@ def run_grpo(
         reward_funcs=sql_reward,
         args=grpo_args,
         train_dataset=dataset,
-        peft_config=peft_config,
     )
     try:
         trainer = GRPOTrainer(**trainer_kwargs, processing_class=tok)
