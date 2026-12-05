@@ -70,6 +70,9 @@ python run.py test
 python run.py train --mode main --main    # 3B GRPO
 python run.py train --mode ablation       # ladder vs binary+format (0.5B)
 python run.py eval --main                 # held-out before/after
+python run.py eval --main --retry         # base vs RL + DB-error retry (≤3 turns)
 ```
 
 `python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.
+
+Retry only on parse failure or SQLite error — never gold. Valid-wrong has no retry signal.
