@@ -5,7 +5,8 @@ project: reward-trust-grpo
 model:
   smoke: Qwen/Qwen2.5-Coder-0.5B-Instruct
   main: Qwen/Qwen2.5-Coder-3B-Instruct
-  dtype: bfloat16
+  # bf16 only on CC>=8.0 (A100/L4/…); T4 (7.5) uses fp16 via c5 AMP helper
+  dtype: auto
   load_in_4bit: true
   max_new_tokens: 192
 

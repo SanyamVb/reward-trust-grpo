@@ -85,9 +85,30 @@ def _build_train_rows(
     return rows
 
 
+def _cuda_cc() -> tuple[int, int] | None:
+    import torch
+
+    if not torch.cuda.is_available():
+        return None
+    return torch.cuda.get_device_capability(0)
+
+
+def _amp_flags() -> dict:
+    """T4/P100 are CC < 8.0 — bf16 gemm is unsupported; use fp16 instead."""
+    import torch
+
+    if not torch.cuda.is_available():
+        return {"bf16": False, "fp16": False}
+    major, minor = torch.cuda.get_device_capability(0)
+    if major >= 8:
+        print(f"AMP: bf16 (CUDA CC {major}.{minor})")
+        return {"bf16": True, "fp16": False}
+    print(f"AMP: fp16 (CUDA CC {major}.{minor} < 8.0; bf16 unsupported)")
+    return {"bf16": False, "fp16": True}
+
+
 def _make_grpo_config(out_trainer: Path, *, max_steps: int, G: int, max_completion: int):
     from trl import GRPOConfig
-    import torch
 
     base = dict(
         output_dir=str(out_trainer),
@@ -99,9 +120,9 @@ def _make_grpo_config(out_trainer: Path, *, max_steps: int, G: int, max_completi
         learning_rate=1e-5,
         logging_steps=1,
         report_to="none",
-        bf16=torch.cuda.is_available(),
         remove_unused_columns=False,
         seed=42,
+        **_amp_flags(),
     )
     # Prefer disabling checkpoints for a 1-step smoke.
     for extra in (
