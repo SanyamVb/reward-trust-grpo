@@ -155,8 +155,8 @@ def cmd_eval(args: argparse.Namespace) -> None:
 
     adapter = Path(args.adapter) if args.adapter else None
     if getattr(args, "retry", False):
-        if args.name or args.full_dev or args.tag != "rl":
-            print("--name, --tag and --full-dev are not supported with --retry")
+        if args.name or args.full_dev or args.tag != "rl" or args.batch_size != 1:
+            print("--name, --tag, --full-dev and --batch-size are not supported with --retry")
             raise SystemExit(2)
         from rl.ops.retry_eval import run_retry_eval
 
@@ -183,6 +183,7 @@ def cmd_eval(args: argparse.Namespace) -> None:
         out_name=args.name,
         tag=args.tag,
         full_dev=args.full_dev,
+        batch_size=args.batch_size,
     )
 
 
@@ -284,6 +285,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--full-dev",
         action="store_true",
         help="Score all of Spider dev (1,034) instead of the 300 slice",
+    )
+    sp.add_argument(
+        "--batch-size",
+        type=int,
+        default=1,
+        help="Prompts per generate call (default 1, as the published runs; larger is faster "
+        "but padding can change a few completions)",
     )
     sp.set_defaults(func=cmd_eval)
 

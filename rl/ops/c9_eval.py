@@ -125,6 +125,36 @@ def _generate(model, tok, messages: list[dict], *, max_new_tokens: int, device: 
     return tok.decode(out[0][enc["input_ids"].shape[1] :], skip_special_tokens=True)
 
 
+def _generate_batch(
+    model, tok, batch: list[list[dict]], *, max_new_tokens: int, device: str
+) -> list[str]:
+    """Greedy completions for several prompts in one generate call (left-padded).
+
+    A single prompt goes through _generate, so --batch-size 1 is the unpadded
+    path the published numbers used. Padding can change a few completions.
+    """
+    if len(batch) == 1:
+        return [_generate(model, tok, batch[0], max_new_tokens=max_new_tokens, device=device)]
+    import torch
+
+    texts = [
+        tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True) for m in batch
+    ]
+    tok.padding_side = "left"  # decoder-only: pad before the prompt, generate after it
+    enc = tok(texts, return_tensors="pt", padding=True)
+    if device == "cuda":
+        enc = {k: v.to(model.device) for k, v in enc.items()}
+    with torch.no_grad():
+        out = model.generate(
+            **enc,
+            max_new_tokens=max_new_tokens,
+            do_sample=False,
+            pad_token_id=tok.pad_token_id,
+        )
+    width = enc["input_ids"].shape[1]
+    return [tok.decode(seq[width:], skip_special_tokens=True) for seq in out]
+
+
 def _eval_arm(
     paths: Paths,
     *,
@@ -136,6 +166,7 @@ def _eval_arm(
     adapter_path: Path | None,
     max_new_tokens: int,
     out_dir: Path,
+    batch_size: int = 1,
 ) -> dict:
     from text2sql.data import SYSTEM, build_prompt, load_schemas, serialize_schema
 
@@ -160,20 +191,30 @@ def _eval_arm(
     ladder_sum = 0.0
     t0 = time.time()
 
+    def messages_for(ex: dict) -> list[dict]:
+        schema_text = serialize_schema(schemas[ex["db_id"]], style="with_keys")
+        return [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": build_prompt(ex["question"], schema_text)},
+        ]
+
+    pending: list[str] = []
     for i, ex in enumerate(rows):
         db_id = ex["db_id"]
         question = ex["question"]
         gold = ex["query"]
         db_file = db_path_for(paths, db_id)
-        schema_text = serialize_schema(schemas[db_id], style="with_keys")
-        user_prompt = build_prompt(question, schema_text)
-        messages = [
-            {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": user_prompt},
-        ]
-        completion = _generate(
-            model, tok, messages, max_new_tokens=max_new_tokens, device=device
-        )
+        if not pending:
+            # Generate the next batch_size rows together; each is scored on its own below.
+            chunk = rows[i : i + batch_size]
+            pending = _generate_batch(
+                model,
+                tok,
+                [messages_for(r) for r in chunk],
+                max_new_tokens=max_new_tokens,
+                device=device,
+            )
+        completion = pending.pop(0)
         br = score_sql(
             completion,
             db_file,
@@ -247,6 +288,7 @@ def _eval_arm(
         "valid_wrong_rate": n_valid_wrong / max(1, n),
         "mean_ladder": ladder_sum / max(1, n),
         "seconds": round(elapsed, 1),
+        "batch_size": batch_size,
         "predictions": str(pred_path),
         "device": device,
         "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
@@ -338,13 +380,18 @@ def run_c9(
     out_name: str | None = None,
     tag: str = "rl",
     full_dev: bool = False,
+    batch_size: int = 1,
 ) -> Path:
     # out_name: output folder under outputs/, so a second adapter's eval does not
     # overwrite the default c9_eval files. Callers: run.py eval --name.
     # tag: name of the adapter arm (predictions_<tag>.jsonl, summary key).
     # full_dev: score all of dev.json instead of the 300 slice.
+    # batch_size: prompts per generate call; 1 is the unpadded path of the published runs.
     if out_name is not None and (not out_name or Path(out_name).name != out_name):
         raise ValueError(f"--name must be a plain folder name, got {out_name!r}")
+    if int(batch_size) < 1:
+        raise ValueError(f"--batch-size must be at least 1, got {batch_size!r}")
+    batch_size = int(batch_size)
     tag = _check_tag(tag)
     for p in ensure_pythonpath():
         if p not in sys.path:
@@ -390,6 +437,7 @@ def run_c9(
             adapter_path=None,
             max_new_tokens=max_new,
             out_dir=out_dir,
+            batch_size=batch_size,
         )
     if not skip_rl:
         if adapter_path is None:
@@ -407,6 +455,7 @@ def run_c9(
             adapter_path=adapter_path,
             max_new_tokens=max_new,
             out_dir=out_dir,
+            batch_size=batch_size,
         )
 
     gallery: list[dict] = []

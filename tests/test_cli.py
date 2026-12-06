@@ -92,6 +92,22 @@ def test_eval_tag_and_full_dev_rejected_with_retry(extra: list[str]) -> None:
     assert exc.value.code == 2
 
 
+def test_eval_batch_size_flag() -> None:
+    parser = run.build_parser()
+    assert parser.parse_args(["eval", "--main"]).batch_size == 1
+    assert parser.parse_args(["eval", "--main", "--batch-size", "8"]).batch_size == 8
+    args = parser.parse_args(["eval", "--main", "--retry", "--batch-size", "8"])
+    with pytest.raises(SystemExit) as exc:
+        run.cmd_eval(args)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("bad", [0, -4])
+def test_eval_batch_size_must_be_positive(bad: int) -> None:
+    with pytest.raises(ValueError, match="batch-size"):
+        run_c9(resolve_paths(), batch_size=bad)
+
+
 @pytest.mark.parametrize("bad", ["", "a/b", "SFT", "base", "has space"])
 def test_eval_tag_must_be_plain_identifier(bad: str) -> None:
     with pytest.raises(ValueError):
