@@ -167,8 +167,11 @@ def _eval_arm(
     max_new_tokens: int,
     out_dir: Path,
     batch_size: int = 1,
+    value_samples: int = 0,
 ) -> dict:
     from text2sql.data import SYSTEM, build_prompt, load_schemas, serialize_schema
+
+    from rl.schema_values import values_block
 
     schemas = load_schemas(paths.tables_json)
     model, tok, device = _load_model(
@@ -191,8 +194,21 @@ def _eval_arm(
     ladder_sum = 0.0
     t0 = time.time()
 
+    values_by_db: dict[str, str] = {}
+    prompt_chars = 0
+
     def messages_for(ex: dict) -> list[dict]:
+        nonlocal prompt_chars
         schema_text = serialize_schema(schemas[ex["db_id"]], style="with_keys")
+        if value_samples > 0:
+            # Stored values come from the database itself, never from the gold query.
+            if ex["db_id"] not in values_by_db:
+                values_by_db[ex["db_id"]] = values_block(
+                    db_path_for(paths, ex["db_id"]), schemas[ex["db_id"]].tables, k=value_samples
+                )
+            if values_by_db[ex["db_id"]]:
+                schema_text += "\n" + values_by_db[ex["db_id"]]
+        prompt_chars += len(schema_text) + len(ex["question"])
         return [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": build_prompt(ex["question"], schema_text)},
@@ -289,6 +305,8 @@ def _eval_arm(
         "mean_ladder": ladder_sum / max(1, n),
         "seconds": round(elapsed, 1),
         "batch_size": batch_size,
+        "value_samples": value_samples,
+        "mean_prompt_chars": round(prompt_chars / max(1, n), 1),
         "predictions": str(pred_path),
         "device": device,
         "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
@@ -381,17 +399,23 @@ def run_c9(
     tag: str = "rl",
     full_dev: bool = False,
     batch_size: int = 1,
+    value_samples: int = 0,
 ) -> Path:
     # out_name: output folder under outputs/, so a second adapter's eval does not
     # overwrite the default c9_eval files. Callers: run.py eval --name.
     # tag: name of the adapter arm (predictions_<tag>.jsonl, summary key).
     # full_dev: score all of dev.json instead of the 300 slice.
     # batch_size: prompts per generate call; 1 is the unpadded path of the published runs.
+    # value_samples: stored values shown per text column in the prompt; 0 is the
+    # published prompt. Applies to every arm in the run.
     if out_name is not None and (not out_name or Path(out_name).name != out_name):
         raise ValueError(f"--name must be a plain folder name, got {out_name!r}")
     if int(batch_size) < 1:
         raise ValueError(f"--batch-size must be at least 1, got {batch_size!r}")
     batch_size = int(batch_size)
+    if int(value_samples) < 0:
+        raise ValueError(f"--values must be 0 or more, got {value_samples!r}")
+    value_samples = int(value_samples)
     tag = _check_tag(tag)
     for p in ensure_pythonpath():
         if p not in sys.path:
@@ -438,6 +462,7 @@ def run_c9(
             max_new_tokens=max_new,
             out_dir=out_dir,
             batch_size=batch_size,
+            value_samples=value_samples,
         )
     if not skip_rl:
         if adapter_path is None:
@@ -456,6 +481,7 @@ def run_c9(
             max_new_tokens=max_new,
             out_dir=out_dir,
             batch_size=batch_size,
+            value_samples=value_samples,
         )
 
     gallery: list[dict] = []
@@ -484,6 +510,7 @@ def run_c9(
         "smoke": smoke,
         "n": len(rows),
         "rows": "full_dev" if full_dev else "slice_300",
+        "value_samples": value_samples,
         "slice": str(paths.slice_file),
         "arms": summaries,
         "delta": delta,

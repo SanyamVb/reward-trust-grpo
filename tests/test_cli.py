@@ -114,6 +114,18 @@ def test_eval_tag_must_be_plain_identifier(bad: str) -> None:
         run_c9(resolve_paths(), tag=bad)
 
 
+def test_eval_values_flag() -> None:
+    parser = run.build_parser()
+    assert parser.parse_args(["eval", "--main", "--values", "5"]).values == 5
+    assert parser.parse_args(["eval", "--main"]).values == 0
+    with pytest.raises(ValueError):
+        run_c9(resolve_paths(), value_samples=-1)
+    args = parser.parse_args(["eval", "--main", "--retry", "--values", "5"])
+    with pytest.raises(SystemExit) as exc:
+        run.cmd_eval(args)
+    assert exc.value.code == 2
+
+
 def test_compare_collects_arms_in_order() -> None:
     args = run.build_parser().parse_args(
         ["compare", "--arm", "base=a.jsonl", "--arm", "sft=b.jsonl", "--name", "out"]

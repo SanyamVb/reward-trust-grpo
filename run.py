@@ -155,8 +155,16 @@ def cmd_eval(args: argparse.Namespace) -> None:
 
     adapter = Path(args.adapter) if args.adapter else None
     if getattr(args, "retry", False):
-        if args.name or args.full_dev or args.tag != "rl" or args.batch_size != 1:
-            print("--name, --tag, --full-dev and --batch-size are not supported with --retry")
+        if (
+            args.name
+            or args.full_dev
+            or args.tag != "rl"
+            or args.batch_size != 1
+            or args.values != 0
+        ):
+            print(
+                "--name, --tag, --full-dev, --batch-size and --values are not supported with --retry"
+            )
             raise SystemExit(2)
         from rl.ops.retry_eval import run_retry_eval
 
@@ -184,6 +192,7 @@ def cmd_eval(args: argparse.Namespace) -> None:
         tag=args.tag,
         full_dev=args.full_dev,
         batch_size=args.batch_size,
+        value_samples=args.values,
     )
 
 
@@ -292,6 +301,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=1,
         help="Prompts per generate call (default 1, as the published runs; larger is faster "
         "but padding can change a few completions)",
+    )
+    sp.add_argument(
+        "--values",
+        type=int,
+        default=0,
+        metavar="K",
+        help="Training-free grounding: show up to K stored values per text column in the "
+        "prompt (default 0, the published prompt)",
     )
     sp.set_defaults(func=cmd_eval)
 
