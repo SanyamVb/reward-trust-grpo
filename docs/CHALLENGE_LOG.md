@@ -100,6 +100,7 @@ Format per entry: **symptom → cause → fix → lesson**.
   2. Do **not** pass `peft_config` into `GRPOTrainer` (avoids TRL re-cast).
   3. On CC &lt; 8 **and** 4-bit: set `fp16=False, bf16=False` (no GradScaler); bnb already computes in fp16.
 - **Lesson:** Forward succeeding + reward logging is not “training works.” The first optimizer step is a separate gate. Prefer owning the PEFT wrap on hostile stacks.
+- **Correction (2026-12-06, see #13):** Fix 1 did not hold. TRL 1.15.0 `GRPOTrainer.__init__` casts every trainable LoRA weight of a quantized model to bf16, with or without `peft_config`, and has no switch for it. Both saved TRL adapters are bf16. The crash went away because of fix 3 (no GradScaler), not because the adapters trained in fp32. The “upstream later fixed” note under Cause does not describe 1.15.0.
 
 ---
 
@@ -120,14 +121,22 @@ Format per entry: **symptom → cause → fix → lesson**.
 ### 11. A two-GPU session makes the TRL 3B baseline unfair
 - **Symptom:** The Unsloth smoke ran on a Kaggle session with two T4s. The 3B TRL run that gives the 53 min and 4.6 GB baseline also ran on two T4s, but its log does not say whether the model was split across them. Comparing the two would conflate method with hardware.
 - **Cause:** `device_map="auto"` can place a model across both GPUs. `torch.cuda.max_memory_allocated()` with no argument reports only the current device (GPU 0), so a split model's memory is undercounted. Cross-GPU transfers add time that a single-GPU run does not pay.
-- **Fix (planned):** Run each arm in one session with `CUDA_VISIBLE_DEVICES=0`. Keep the earlier 3B TRL number in the README with a caveat, and do not use it as the speed or memory baseline (PLAN D11).
+- **Fix:** Run each arm in one session on one GPU (TRL with `CUDA_VISIBLE_DEVICES=0`; Unsloth pins itself to `cuda:0`). Keep the earlier 3B TRL number in the README with a caveat, and do not use it as the speed or memory baseline (PLAN D11).
+- **Result:** TRL re-run on one T4: 54.7 min, peak 5.66 GB. Unsloth: 22.7 min, peak 3.37 GB (GPU 1 at 0.0). The earlier 4.6 GB figure was GPU 0 of two, so it was likely an undercount; the time barely moved (53 vs 54.7 min).
 - **Lesson:** Before comparing two runs on time or memory, check that both used the same hardware. Record the device count in metadata, not just the GPU name.
 
 ### 12. Unsloth's first step includes a one-time compile
 - **Symptom:** Unsloth's first optimizer step took 102 s. The next four took 0.8 to 1.9 s each. The smoke total is 110 s for five steps.
 - **Cause:** Unsloth compiles each transformer block on the first call. That cost is paid once per process, not per step.
 - **Fix (planned):** Report total train time and steady-state step time (median, first step excluded) side by side. Add model load time as its own field, since it is currently outside the timer.
+- **Result:** In the 200-step 3B runs the first step took 30 s (Unsloth) and 27 s (TRL); the median later step took 6.0 s and 15.0 s. The README reports total time and median step time. Model load time is still outside the timer.
 - **Lesson:** A short smoke run can make a compiled stack look slower than it is. Judge speed from steady-state steps, with the one-time cost shown separately.
+
+### 13. The two stacks trained the adapter at different precision
+- **Symptom:** Same LoRA shape and parameter count (59,867,136) on both stacks, but the saved adapter is 120 MB from TRL and 240 MB from Unsloth. The safetensors headers show bf16 for both TRL adapters (published run and re-run) and fp32 for Unsloth.
+- **Cause:** TRL 1.15.0 `GRPOTrainer.__init__` converts the trainable LoRA weights of any 4-bit or 8-bit model to bf16 after our own wrap, and offers no option to keep fp32. The TRL log line `QLoRA: cast 0 trainable tensors to float32` shows they were fp32 before the trainer was built. Unsloth keeps them in fp32 and reports bf16 as unsupported on the T4.
+- **Fix:** None applied. The README stack table states the precision of each arm and says the accuracy gap (63.7% vs 68.3%) cannot be credited to the stack alone. A matched-precision control (Unsloth with bf16 adapters on a GPU with native bf16, if Unsloth allows it) is listed as follow-up.
+- **Lesson:** “Same LoRA config” does not mean “same training numerics.” Check the dtype of the saved adapter, not just the config, before comparing two stacks on accuracy.
 
 ---
 
@@ -152,4 +161,4 @@ Format per entry: **symptom → cause → fix → lesson**.
 
 ---
 
-*Last updated: 2026-12-06 — added challenges 11–12 (C10 hardware parity, Unsloth compile warm-up) and D11 in PLAN.md.*
+*Last updated: 2026-12-06 — C10 results for challenges 11–12, new challenge 13 (adapter precision differs between stacks), correction to #9.*
