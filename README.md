@@ -205,6 +205,10 @@ python run.py compare --name c11_values_compare \
   --arm base_values=c11_values_base/predictions_base.jsonl \
   --arm rl_unsloth=c10_unsloth_eval/predictions_rl.jsonl \
   --arm rl_unsloth_values=c11_values_rl_unsloth/predictions_rl_unsloth.jsonl
+
+# Retry with schema hints, and a retry when the query returns no rows (not run yet)
+python run.py eval --main --retry --feedback hints_empty --skip-base --tag rl_unsloth --values 5 \
+  --adapter outputs/c10_unsloth_main/adapter --name c14_retry_hints
 ```
 
 `python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.

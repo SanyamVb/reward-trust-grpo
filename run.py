@@ -154,17 +154,13 @@ def cmd_eval(args: argparse.Namespace) -> None:
     from pathlib import Path
 
     adapter = Path(args.adapter) if args.adapter else None
-    if getattr(args, "retry", False):
-        if (
-            args.name
-            or args.full_dev
-            or args.tag != "rl"
-            or args.batch_size != 1
-            or args.values != 0
-        ):
-            print(
-                "--name, --tag, --full-dev, --batch-size and --values are not supported with --retry"
-            )
+    retry = getattr(args, "retry", False)
+    if args.feedback != "error" and not retry:
+        print("--feedback only applies with --retry")
+        raise SystemExit(2)
+    if retry:
+        if args.full_dev or args.batch_size != 1:
+            print("--full-dev and --batch-size are not supported with --retry")
             raise SystemExit(2)
         from rl.ops.retry_eval import run_retry_eval
 
@@ -176,6 +172,10 @@ def cmd_eval(args: argparse.Namespace) -> None:
             max_turns=args.max_turns,
             skip_base=args.skip_base,
             skip_rl=args.skip_rl,
+            out_name=args.name,
+            tag=args.tag,
+            value_samples=args.values,
+            feedback=args.feedback,
         )
         return
 
@@ -281,9 +281,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("--max-turns", type=int, default=3, help="Max attempts when --retry")
     sp.add_argument(
+        "--feedback",
+        choices=["error", "hints", "hints_empty"],
+        default="error",
+        help="What --retry sends back: error = the SQLite error (default, the published "
+        "runs); hints = the error plus a schema hint such as which table holds a missing "
+        "column; hints_empty = hints, and a query that returns no rows is also retried",
+    )
+    sp.add_argument(
         "--name",
         default=None,
-        help="Output folder under outputs/ (default c9_eval); not supported with --retry",
+        help="Output folder under outputs/ (default c9_eval, or retry_eval with --retry)",
     )
     sp.add_argument(
         "--tag",

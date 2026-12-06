@@ -155,6 +155,35 @@ def _generate_batch(
     return [tok.decode(seq[width:], skip_special_tokens=True) for seq in out]
 
 
+def _schema_text(
+    paths: Paths,
+    schemas: dict,
+    db_id: str,
+    *,
+    value_samples: int,
+    values_by_db: dict[str, str],
+) -> str:
+    """Schema text for the prompt, plus stored values when value_samples > 0.
+
+    Callers: _eval_arm here and rl/ops/retry_eval.py, so both evals build the same prompt.
+    values_by_db: cache of the rendered values block per database, filled here.
+    """
+    from text2sql.data import serialize_schema
+
+    from rl.schema_values import values_block
+
+    schema_text = serialize_schema(schemas[db_id], style="with_keys")
+    if value_samples > 0:
+        # Stored values come from the database itself, never from the gold query.
+        if db_id not in values_by_db:
+            values_by_db[db_id] = values_block(
+                db_path_for(paths, db_id), schemas[db_id].tables, k=value_samples
+            )
+        if values_by_db[db_id]:
+            schema_text += "\n" + values_by_db[db_id]
+    return schema_text
+
+
 def _eval_arm(
     paths: Paths,
     *,
@@ -169,9 +198,7 @@ def _eval_arm(
     batch_size: int = 1,
     value_samples: int = 0,
 ) -> dict:
-    from text2sql.data import SYSTEM, build_prompt, load_schemas, serialize_schema
-
-    from rl.schema_values import values_block
+    from text2sql.data import SYSTEM, build_prompt, load_schemas
 
     schemas = load_schemas(paths.tables_json)
     model, tok, device = _load_model(
@@ -199,15 +226,13 @@ def _eval_arm(
 
     def messages_for(ex: dict) -> list[dict]:
         nonlocal prompt_chars
-        schema_text = serialize_schema(schemas[ex["db_id"]], style="with_keys")
-        if value_samples > 0:
-            # Stored values come from the database itself, never from the gold query.
-            if ex["db_id"] not in values_by_db:
-                values_by_db[ex["db_id"]] = values_block(
-                    db_path_for(paths, ex["db_id"]), schemas[ex["db_id"]].tables, k=value_samples
-                )
-            if values_by_db[ex["db_id"]]:
-                schema_text += "\n" + values_by_db[ex["db_id"]]
+        schema_text = _schema_text(
+            paths,
+            schemas,
+            ex["db_id"],
+            value_samples=value_samples,
+            values_by_db=values_by_db,
+        )
         prompt_chars += len(schema_text) + len(ex["question"])
         return [
             {"role": "system", "content": SYSTEM},
