@@ -141,24 +141,31 @@ A supervised baseline for the RL run. Both adapters start from the same base mod
 -- singer.Citizenship: 'United States', 'Australia', 'Chile', 'France', 'Germany'
 ```
 
-| Same 300 questions, greedy | RL (Unsloth) | RL + stored values |
-|---|---:|---:|
-| Execution accuracy | 68.3% | **71.3%** |
-| 95% interval | 62.9–73.3 | 66.0–76.2 |
-| Runs without error | 91.3% | 91.7% |
-| Valid-wrong | 23.0% | **20.3%** |
+The same change was also run on the base model with no adapter, to see how far stored values go without any training.
 
-Paired against the same adapter without values: **12 fixed**, **3 regressed**, net **+9** (exact McNemar p = 0.035).
+| Same 300 questions, greedy | Base | Base + stored values | RL (Unsloth) | RL + stored values |
+|---|---:|---:|---:|---:|
+| Execution accuracy | 60.3% | 62.3% | 68.3% | **71.3%** |
+| 95% interval | 54.7–65.7 | 56.7–67.6 | 62.9–73.3 | 66.0–76.2 |
+| Runs without error | 84.0% | 86.7% | 91.3% | 91.7% |
+| Valid-wrong | 23.7% | 24.3% | 23.0% | **20.3%** |
+| Fixed / regressed by adding values | — | 16 / 10 (p = 0.33) | — | 12 / 3 (p = 0.035) |
+
+Each "+ stored values" column is paired against the same model without values (exact McNemar). For the RL adapter that is net **+9**. For the base model it is net +6, which is not separated from no change.
 
 ![Stored values held-out accuracy](docs/figures/values_heldout.png)
 
-**It lowered valid-wrong, which neither RL nor SFT did.** Those left it at 23–24%. Here it falls to 20.3%, and SQL that fails to run barely moves, so the gain is in quiet wrong answers becoming right ones.
+**With the RL adapter it lowered valid-wrong, which neither RL nor SFT did.** Those left it at 23–24%. Here it falls to 20.3%, and SQL that fails to run barely moves, so the gain is in quiet wrong answers becoming right ones.
 
-**It helped in two ways.** Five of the 12 fixes change a text value, such as `'French'` → `'France'` and `'Bachelors'` → `'Bachelor'`. Others come from the model seeing what a column holds: `car_makers.Country` stores ids, so "car makers in France" needs a lookup through the `countries` table, and with the values shown the model writes that lookup. Each of the 3 regressions dropped a join or lookup the model had written before.
+**It helped the RL adapter in two ways.** Five of the 12 fixes change a text value, such as `'French'` → `'France'` and `'Bachelors'` → `'Bachelor'`. Others come from the model seeing what a column holds: `car_makers.Country` stores ids, so "car makers in France" needs a lookup through the `countries` table, and with the values shown the model writes that lookup. Each of the 3 regressions dropped a join or lookup the model had written before.
 
-**Limits.** The idea came from reading failures on these same 300 questions, so this number is on the optimistic side; full Spider dev is the clean check. It is one run with K=5, which was not tuned. The adapter was never trained on prompts that contain values. The schema text in the prompt grows from about 750 to about 1,800 characters per question. This is a small stand-in for the value-grounding part of tools like NVIDIA Auto Ontology, not that tool.
+**Stored values alone do not replace RL.** The base model with values (62.3%) stays below the RL adapter without them (68.3%): on the same questions RL alone is right on 35 and base with values alone on 17 (p = 0.018). The two gains roughly add up: values add 2.0 pp to base and 3.0 pp to RL, RL adds 8.0 pp, and both together add 11.0 pp.
 
-**Follow-up, not run.** The base model with stored values and no adapter, which would show how much of the RL gain values alone recover; both arms on full Spider dev.
+**The base model used the values differently.** Its valid-wrong rate did not fall. Nine of its 16 fixes are queries that failed to run before, and only one changes a text value. It also rewrote 132 of the 300 queries, against 57 for the RL adapter, and broke 10 answers against 3. Two of those 10 put a shown value into a filter the question never asked for: "What are the names of poker players?" became `WHERE Nationality = 'Russia'`.
+
+**Limits.** The idea came from reading failures on these same 300 questions, so these numbers are on the optimistic side; full Spider dev is the clean check. Each arm is one run with K=5, which was not tuned. The adapter was never trained on prompts that contain values. The schema text in the prompt grows from about 750 to about 1,800 characters per question. This is a small stand-in for the value-grounding part of tools like NVIDIA Auto Ontology, not that tool.
+
+**Follow-up, not run.** All four arms on full Spider dev.
 
 ---
 
@@ -192,8 +199,16 @@ python run.py compare \
 # Stored values in the prompt (no training): 5 values per text column
 python run.py eval --main --skip-base --tag rl_unsloth --values 5 \
   --adapter outputs/c10_unsloth_main/adapter --name c11_values_rl_unsloth
+python run.py eval --main --skip-rl --values 5 --name c11_values_base
+python run.py compare --name c11_values_compare \
+  --arm base=c9_eval/predictions_base.jsonl \
+  --arm base_values=c11_values_base/predictions_base.jsonl \
+  --arm rl_unsloth=c10_unsloth_eval/predictions_rl.jsonl \
+  --arm rl_unsloth_values=c11_values_rl_unsloth/predictions_rl_unsloth.jsonl
 ```
 
 `python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.
 
 Retry only on parse failure or SQLite error — never gold. Valid-wrong has no retry signal.
+
+`--feedback` picks what the retry sends back. `error` (default, the numbers above) is the SQLite error text. `hints` adds a line built from the schema, such as which table holds a missing column. `hints_empty` also sends back a query that returned no rows, and the model may keep it. None of the three uses the gold query or gold rows.
