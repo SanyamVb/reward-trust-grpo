@@ -167,6 +167,52 @@ Each "+ stored values" column is paired against the same model without values (e
 
 **Follow-up, not run.** All four arms on full Spider dev.
 
+### Retry with schema hints (no extra training)
+
+**Where the idea came from.** We read the answers of the RL adapter with stored values that still fail to run: 25 of 300. In 16 of them the query asks one table for a column that lives on another. The question "Give average earnings of poker players who are taller than 200" got `SELECT AVG(Earnings) FROM poker_player WHERE Height > 200`, and `Height` is on `people`. SQLite only says `no such column: Height`. It does not say where the column is.
+
+**What changed.** The retry loop is the one from the DB-error retry section above: a second chance only when the SQL fails to parse or run, up to 3 turns, greedy. It now runs on the RL adapter with stored values, and the message gains one line built from the schema. For the query above:
+
+```
+Your SQL failed when run on the database:
+no such column: Height
+
+Column Height is in table people. Take it from that table: add it to FROM with a join on the foreign keys if it is not in the query yet, and write the column as table.column.
+
+Fix the query and answer again with one query inside <sql></sql> tags.
+```
+
+For a column name the model made up, the line lists the closest real ones (`pet_type` → `Pets.PetType`). The hint comes from the schema and the error, never from the gold query. The control is the same loop with the plain error text, so the two runs differ only in that line. Turn 1 is the same 300 answers in both runs and in the stored-values run above.
+
+| Same 300 questions, RL + stored values | No retry | Retry, error text | Retry, schema hints |
+|---|---:|---:|---:|
+| Execution accuracy | 71.3% | 72.7% | **73.7%** |
+| 95% interval | 66.0–76.2 | 67.4–77.4 | 68.4–78.3 |
+| Failing answers fixed | — | 4 / 25 | 7 / 25 |
+| Fixed / regressed vs no retry | — | 4 / 0 (p = 0.125) | 7 / 0 (p = 0.016) |
+| Runs without error | 91.7% | 95.0% | 97.3% |
+| Valid-wrong | 20.3% | 22.3% | 23.7% |
+
+![Retry with schema hints, held-out accuracy](docs/figures/retry_hints_heldout.png)
+
+**Hints fixed more, but only 3 more than the plain error.** Every answer the plain error fixed, the hints fixed too, plus 3 (exact McNemar p = 0.25, not separated). All 3 are the column-on-another-table case. With the plain error the model returned the same failing query on all three turns. With the hint it added the join on the second turn:
+
+```sql
+SELECT AVG(p.Earnings) FROM poker_player p JOIN people pe ON p.People_ID = pe.People_ID WHERE pe.Height > 200
+```
+
+**The gain is in that one kind of error.** Of the 16 answers with a column on another table, hints fixed 5 and the plain error 2. The other kinds did not move: made-up column names (1 of 4 fixed either way), an ambiguous column (1 of 1 either way), an aggregate used without `GROUP BY` (0 of 2).
+
+**Retry raised valid-wrong.** With hints, 17 of the 25 failing answers now run. Seven return the right rows and 10 return wrong ones, so valid-wrong goes from 20.3% to 23.7%. A query that fails is a visible failure; a query that runs and is wrong is not. Retry trades some of the first kind for the second. Two of those 10 return the right rows with the columns in a different order from the gold query, which the scorer counts as wrong.
+
+**Retrying empty results changed nothing.** The hints run also sent back any query that returned no rows, with a note to check filter values and joins and to repeat the query if no rows is the right answer. That applied to 22 answers: 14 already right, because the gold result is empty too, and 8 wrong. The model repeated 21 of them unchanged and rewrote one into another query with no rows. Nothing was fixed and nothing was broken, so the scores in the table are the same with or without this step.
+
+**Adding it up.** On the same 300 questions: base 60.3%, RL 68.3%, RL with stored values 71.3%, and with hint retry on top 73.7%. Against RL alone, the two no-training steps together fix 18 answers and break 2 (p = 0.0004).
+
+**Limits.** The idea came from reading failures on these same 300 questions, so the numbers are on the optimistic side. Each arm is one run. Two of the 25 failing answers cannot be scored as right by any arm: the gold query returns 20,662 rows and the scorer stops at 10,000. The hints run took 4.9 s per question against 3.6 s with no retry, and part of that is the empty-result retries that changed nothing.
+
+**Follow-up, not run.** Full Spider dev; the same loop on the base model.
+
 ---
 
 ## Run
@@ -206,13 +252,20 @@ python run.py compare --name c11_values_compare \
   --arm rl_unsloth=c10_unsloth_eval/predictions_rl.jsonl \
   --arm rl_unsloth_values=c11_values_rl_unsloth/predictions_rl_unsloth.jsonl
 
-# Retry with schema hints, and a retry when the query returns no rows (not run yet)
+# Retry with schema hints (and a retry when the query returns no rows), then the plain-error control
 python run.py eval --main --retry --feedback hints_empty --skip-base --tag rl_unsloth --values 5 \
   --adapter outputs/c10_unsloth_main/adapter --name c14_retry_hints
+python run.py eval --main --retry --feedback error --skip-base --tag rl_unsloth --values 5 \
+  --adapter outputs/c10_unsloth_main/adapter --name c14_retry_error
+python run.py compare --name c14_retry_compare \
+  --arm rl_unsloth=c10_unsloth_eval/predictions_rl.jsonl \
+  --arm rl_values=c11_values_rl_unsloth/predictions_rl_unsloth.jsonl \
+  --arm rl_values_retry=c14_retry_error/predictions_rl_unsloth.jsonl \
+  --arm rl_values_hint_retry=c14_retry_hints/predictions_rl_unsloth.jsonl
 ```
 
 `python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.
 
 Retry only on parse failure or SQLite error — never gold. Valid-wrong has no retry signal.
 
-`--feedback` picks what the retry sends back. `error` (default, the numbers above) is the SQLite error text. `hints` adds a line built from the schema, such as which table holds a missing column. `hints_empty` also sends back a query that returned no rows, and the model may keep it. None of the three uses the gold query or gold rows.
+`--feedback` picks what the retry sends back. `error` (default, used for the DB-error retry table) is the SQLite error text. `hints` adds a line built from the schema, such as which table holds a missing column. `hints_empty` also sends back a query that returned no rows, and the model may keep it. None of the three uses the gold query or gold rows.
