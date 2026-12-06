@@ -6,6 +6,8 @@ Built on [Lawson-Darrow/Text-to-SQL-Finetune](https://github.com/Lawson-Darrow/T
 
 **Hardware:** Kaggle Tesla T4. Main run: Qwen2.5-Coder-3B-Instruct, 4-bit QLoRA, 200 GRPO steps, group size 8 (~53 min, peak ~4.6 GB). Ablation: 0.5B, 30 steps × G=4, matched completion budget.
 
+**Caveat on the main run's numbers.** The Kaggle session had two T4s. The peak-memory figure reads GPU 0 only, and the model may have been split across both GPUs, so the 4.6 GB and 53 min may not match a single-GPU run. A second training stack (Unsloth) is being compared on one GPU so its time and memory are directly comparable. That comparison is not yet run.
+
 ---
 
 ## Results

@@ -115,6 +115,22 @@ Format per entry: **symptom → cause → fix → lesson**.
 
 ---
 
+## C10 — Stack #2 (Unsloth)
+
+### 11. A two-GPU session makes the TRL 3B baseline unfair
+- **Symptom:** The Unsloth smoke ran on a Kaggle session with two T4s. The 3B TRL run that gives the 53 min and 4.6 GB baseline also ran on two T4s, but its log does not say whether the model was split across them. Comparing the two would conflate method with hardware.
+- **Cause:** `device_map="auto"` can place a model across both GPUs. `torch.cuda.max_memory_allocated()` with no argument reports only the current device (GPU 0), so a split model's memory is undercounted. Cross-GPU transfers add time that a single-GPU run does not pay.
+- **Fix (planned):** Run each arm in one session with `CUDA_VISIBLE_DEVICES=0`. Keep the earlier 3B TRL number in the README with a caveat, and do not use it as the speed or memory baseline (PLAN D11).
+- **Lesson:** Before comparing two runs on time or memory, check that both used the same hardware. Record the device count in metadata, not just the GPU name.
+
+### 12. Unsloth's first step includes a one-time compile
+- **Symptom:** Unsloth's first optimizer step took 102 s. The next four took 0.8 to 1.9 s each. The smoke total is 110 s for five steps.
+- **Cause:** Unsloth compiles each transformer block on the first call. That cost is paid once per process, not per step.
+- **Fix (planned):** Report total train time and steady-state step time (median, first step excluded) side by side. Add model load time as its own field, since it is currently outside the timer.
+- **Lesson:** A short smoke run can make a compiled stack look slower than it is. Judge speed from steady-state steps, with the one-time cost shown separately.
+
+---
+
 ## Open / watch for C8–C9
 
 | Watch | Why it matters for Approach C |
@@ -136,4 +152,4 @@ Format per entry: **symptom → cause → fix → lesson**.
 
 ---
 
-*Last updated: 2026-12-06 — added D1 (why Qwen2.5-Coder vs newer bases).*
+*Last updated: 2026-12-06 — added challenges 11–12 (C10 hardware parity, Unsloth compile warm-up) and D11 in PLAN.md.*
