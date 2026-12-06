@@ -4,9 +4,9 @@ GRPO fine-tuning for Text-to-SQL on Spider, with the question kept explicit: **w
 
 Built on [Lawson-Darrow/Text-to-SQL-Finetune](https://github.com/Lawson-Darrow/Text-to-SQL-Finetune) (MIT).
 
-**Hardware:** Kaggle Tesla T4. Main run: Qwen2.5-Coder-3B-Instruct, 4-bit QLoRA, 200 GRPO steps, group size 8 (~53 min, peak ~4.6 GB). Ablation: 0.5B, 30 steps × G=4, matched completion budget.
+**Hardware:** Kaggle Tesla T4. Main run: Qwen2.5-Coder-3B-Instruct, 4-bit QLoRA, 200 GRPO steps, group size 8 (~53 min, peak ~4.6 GB on GPU 0). Ablation: 0.5B, 30 steps × G=4, matched completion budget.
 
-**Caveat on the main run's numbers.** The Kaggle session had two T4s. The peak-memory figure reads GPU 0 only, and the model may have been split across both GPUs, so the 4.6 GB and 53 min may not match a single-GPU run. A second training stack (Unsloth) is being compared on one GPU so its time and memory are directly comparable. That comparison is not yet run.
+**Caveat on the main run's memory figure.** The Kaggle session had two T4s and the logged peak reads GPU 0 only. A re-run of the same code pinned to one T4 took 54.7 min and peaked at 5.66 GB, so 4.6 GB is likely an undercount. See [Training stack: TRL vs Unsloth](#training-stack-trl-vs-unsloth).
 
 ---
 
@@ -75,6 +75,31 @@ Same model (0.5B), steps, group size, seed, and prompt cap. One arm optimized th
 
 ![Ablation online](docs/figures/ablation_online.png)
 
+### Training stack: TRL vs Unsloth
+
+The same 3B GRPO run on a second stack. Reward, questions, seed, steps, group size and LoRA shape are shared; only the model loader and LoRA wrap change (`--stack unsloth`). Both runs were made in one Kaggle session, each on a single T4, with the same library versions (transformers 5.17.0, TRL 1.15.0, PEFT 0.22.0, Unsloth 2026.12.3).
+
+| | TRL (re-run) | Unsloth |
+|---|---:|---:|
+| Train time, 200 steps | 54.7 min | **22.7 min** |
+| Median step time | 15.0 s | 6.0 s |
+| Peak GPU memory | 5.66 GB | **3.37 GB** |
+| Online mean ladder | 4.21 | 4.37 |
+| Held-out execution accuracy (300) | 63.7% | 68.3% |
+| Runs without error | 88.3% | 91.3% |
+| Valid-wrong | 24.7% | 23.0% |
+| Adapter precision | bf16 | fp32 |
+
+Times cover the training loop only, not model load.
+
+**Speed and memory.** Unsloth finished 2.4× faster and peaked 40% lower.
+
+**Accuracy is not a settled difference.** Each arm is one run. The TRL re-run scored 6 questions below the published TRL run above (63.7% vs 65.7%) with the same training config and seed, so a single run moves by about 2 pp. Library versions were not recorded for the earlier run. Against the published TRL adapter on the same 300 questions, the Unsloth adapter fixes 13 and regresses 5 (exact McNemar p = 0.10). Base is 60.3%.
+
+**The stacks did not train the adapter at the same precision.** TRL's `GRPOTrainer` casts the LoRA weights of a 4-bit model to bf16 and has no switch for it, so fp32 adapters are not supported on the TRL path. Unsloth kept them in fp32. The saved adapter files confirm it: bf16 for both TRL runs, fp32 for Unsloth. Whether this accounts for any of the accuracy gap is untested.
+
+**Follow-up, not run.** A matched-precision control: the Unsloth arm with bf16 adapters, if Unsloth allows it. Unsloth reports bf16 as unsupported on the T4, so this needs a GPU with native bf16 (L4 or A100 class).
+
 ---
 
 ## Run
@@ -89,6 +114,11 @@ python run.py train --mode main --main    # 3B GRPO
 python run.py train --mode ablation       # ladder vs binary+format (0.5B)
 python run.py eval --main                 # held-out before/after
 python run.py eval --main --retry         # base vs RL + DB-error retry (≤3 turns)
+
+# Second stack (Unsloth), same GRPO run
+python run.py setup --gpu --unsloth
+python run.py train --mode main --main --stack unsloth
+python run.py eval --main --skip-base --adapter outputs/c10_unsloth_main/adapter --name c10_unsloth_eval
 ```
 
 `python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.
