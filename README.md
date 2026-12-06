@@ -4,7 +4,7 @@ GRPO fine-tuning for Text-to-SQL on Spider, with the question kept explicit: **w
 
 Built on [Lawson-Darrow/Text-to-SQL-Finetune](https://github.com/Lawson-Darrow/Text-to-SQL-Finetune) (MIT).
 
-**Hardware:** Kaggle Tesla T4. Main run: Qwen2.5-Coder-3B-Instruct, 4-bit QLoRA, 200 GRPO steps, group size 8 (~53 min, peak ~4.6 GB on GPU 0). Ablation: 0.5B, 30 steps × G=4, matched completion budget.
+**Hardware:** Kaggle Tesla T4. Main run: Qwen2.5-Coder-3B-Instruct, 4-bit QLoRA, 200 GRPO steps, group size 8, 128 train questions from 4 databases (~53 min, peak ~4.6 GB on GPU 0). Ablation: 0.5B, 30 steps × G=4, matched completion budget.
 
 **Caveat on the main run's memory figure.** The Kaggle session had two T4s and the logged peak reads GPU 0 only. A re-run of the same code pinned to one T4 took 54.7 min and peaked at 5.66 GB, so 4.6 GB is likely an undercount. See [Training stack: TRL vs Unsloth](#training-stack-trl-vs-unsloth).
 
@@ -100,6 +100,35 @@ Times cover the training loop only, not model load.
 
 **Follow-up, not run.** A matched-precision control: the Unsloth arm with bf16 adapters, if Unsloth allows it. Unsloth reports bf16 as unsupported on the T4, so this needs a GPU with native bf16 (L4 or A100 class).
 
+### SFT vs RL (same 128 questions)
+
+A supervised baseline for the RL run. Both adapters start from the same base model and share the 128 training questions, the LoRA shape, the Unsloth loader, fp32 adapter weights, the seed and 200 optimizer steps. SFT learns from the gold SQL text, one question per step, with loss on the SQL tokens only (lr 2e-4). RL is the Unsloth GRPO run above: 8 sampled completions per step, each executed and scored (lr 1e-5). Both are scored on the same frozen 300 questions, greedy. The SFT session recorded the same library versions as the RL training run.
+
+| | Base 3B | RL (Unsloth GRPO) | SFT (LoRA) |
+|---|---:|---:|---:|
+| Execution accuracy (300) | 60.3% | **68.3%** | 65.0% |
+| 95% interval | 54.7–65.7 | 62.9–73.3 | 59.4–70.2 |
+| Fixed / regressed vs base | — | 36 / 12 (p = 0.0007) | 35 / 21 (p = 0.08) |
+| Runs without error | 84.0% | 91.3% | 89.0% |
+| Valid-wrong | 23.7% | 23.0% | 24.0% |
+| Train time | — | 22.7 min | **1.6 min** |
+| Peak GPU memory, training | — | **3.37 GB** | 8.25 GB |
+| Completions generated and executed in training | — | 1,600 | 0 |
+
+![SFT vs RL held-out accuracy](docs/figures/sft_vs_rl.png)
+
+**Accuracy is not separated.** RL is 3.3 pp ahead, but on the same 300 questions RL alone is right on 30 and SFT alone on 20 (exact McNemar p = 0.20). RL's gain over base is clear. SFT's is not at the 0.05 level: it fixes about as many questions as RL (35 vs 36) but breaks more that the base model had right (21 vs 12).
+
+**Neither lowered valid-wrong.** All three sit at 23–24%. Both cut SQL that fails to run, RL slightly more.
+
+**Cost.** SFT reached about 60% of RL's gain in 7% of the training time, and it never runs SQL during training. It also peaked at 2.4× the GPU memory. That was not expected and is not explained: both runs use the same loader and gradient-checkpointing setting, but SFT goes through the plain `transformers` trainer with mixed precision off, while RL goes through Unsloth's patched GRPO trainer. As measured, RL fits an 8 GB card and SFT does not. Inference cost is the same by construction (same base, same adapter shape).
+
+**What each needs.** SFT needs the gold SQL text. RL needs the correct result rows and a database to run against; here those rows come from running the same gold SQL, so both used the same labels.
+
+**Limits.** One seed and one learning rate per method. SFT's 200 steps were set to match RL's, so this is not an equal-compute comparison. The SFT loss fell to about 0.01, so it had largely memorised the 128 questions. Training covers 4 databases.
+
+**Follow-up, not run.** Both adapters on full Spider dev (1,034 questions) to see whether the 3.3 pp gap separates; SFT on all usable train questions; an SFT run with mixed precision on to see whether its memory peak drops.
+
 ---
 
 ## Run
@@ -119,6 +148,15 @@ python run.py eval --main --retry         # base vs RL + DB-error retry (≤3 tu
 python run.py setup --gpu --unsloth
 python run.py train --mode main --main --stack unsloth
 python run.py eval --main --skip-base --adapter outputs/c10_unsloth_main/adapter --name c10_unsloth_eval
+
+# SFT baseline (LoRA, Unsloth) on the same 128 questions, then the comparison
+python run.py train --mode sft-matched --main
+python run.py eval --main --skip-base --tag sft_matched --adapter outputs/c13_sft_matched/adapter --name c13_sft_matched_eval
+python run.py compare \
+  --arm base=c9_eval/predictions_base.jsonl \
+  --arm rl_unsloth=c10_unsloth_eval/predictions_rl.jsonl \
+  --arm sft_matched=c13_sft_matched_eval/predictions_sft_matched.jsonl \
+  --train rl_unsloth=c10_unsloth_main --train sft_matched=c13_sft_matched
 ```
 
 `python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.

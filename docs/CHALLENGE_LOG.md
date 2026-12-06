@@ -138,6 +138,12 @@ Format per entry: **symptom → cause → fix → lesson**.
 - **Fix:** None applied. The README stack table states the precision of each arm and says the accuracy gap (63.7% vs 68.3%) cannot be credited to the stack alone. A matched-precision control (Unsloth with bf16 adapters on a GPU with native bf16, if Unsloth allows it) is listed as follow-up.
 - **Lesson:** “Same LoRA config” does not mean “same training numerics.” Check the dtype of the saved adapter, not just the config, before comparing two stacks on accuracy.
 
+### 14. SFT used more GPU memory than RL on the same model
+- **Symptom:** LoRA SFT on the 128 RL questions (batch 1, 200 steps) peaked at 8.25 GB on a T4. The Unsloth GRPO run on the same model and questions peaked at 3.37 GB with 8 completions per step. Inference with the SFT adapter peaked at 2.37 GB, so about 5.9 GB of the SFT peak is training overhead.
+- **Cause:** Not established. Both runs load the model through the same function with the same gradient-checkpointing setting and both record peak memory the same way. The difference is the trainer: RL runs through Unsloth's patched GRPO trainer, SFT through the plain `transformers` trainer with mixed precision off (chosen so the SFT adapter stays fp32 like the RL one). Untested guesses: activations held in fp32, and logits computed over the whole prompt, not only the SQL tokens.
+- **Fix:** None applied. The README reports the figure as measured and says it is unexplained. A short SFT run with mixed precision on would show whether the peak drops.
+- **Lesson:** “SFT is cheaper than RL” held for time (1.6 vs 22.7 min) and not for memory. Measure both before saying which method needs less hardware.
+
 ---
 
 ## Open / watch for C8–C9
@@ -161,4 +167,4 @@ Format per entry: **symptom → cause → fix → lesson**.
 
 ---
 
-*Last updated: 2026-12-06 — C10 results for challenges 11–12, new challenge 13 (adapter precision differs between stacks), correction to #9.*
+*Last updated: 2026-12-06 — new challenge 14 (SFT peaked at 2.4× the GPU memory of RL, cause not established).*
