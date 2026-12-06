@@ -65,3 +65,44 @@ def test_eval_name_rejected_with_retry() -> None:
 def test_eval_name_must_be_plain_folder(bad: str) -> None:
     with pytest.raises(ValueError):
         run_c9(resolve_paths(), out_name=bad)
+
+
+@pytest.mark.parametrize("mode", ["sft-matched", "sft-alltrain"])
+def test_train_accepts_sft_modes(mode: str) -> None:
+    args = run.build_parser().parse_args(["train", "--mode", mode, "--main", "--max-steps", "5"])
+    assert args.mode == mode
+    assert args.max_steps == 5
+
+
+def test_eval_tag_and_full_dev_flags() -> None:
+    parser = run.build_parser()
+    args = parser.parse_args(["eval", "--main", "--full-dev", "--tag", "sft_matched"])
+    assert args.full_dev is True
+    assert args.tag == "sft_matched"
+    defaults = parser.parse_args(["eval", "--main"])
+    assert defaults.full_dev is False
+    assert defaults.tag == "rl"
+
+
+@pytest.mark.parametrize("extra", [["--full-dev"], ["--tag", "sft_matched"]])
+def test_eval_tag_and_full_dev_rejected_with_retry(extra: list[str]) -> None:
+    args = run.build_parser().parse_args(["eval", "--main", "--retry", *extra])
+    with pytest.raises(SystemExit) as exc:
+        run.cmd_eval(args)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("bad", ["", "a/b", "SFT", "base", "has space"])
+def test_eval_tag_must_be_plain_identifier(bad: str) -> None:
+    with pytest.raises(ValueError):
+        run_c9(resolve_paths(), tag=bad)
+
+
+def test_compare_collects_arms_in_order() -> None:
+    args = run.build_parser().parse_args(
+        ["compare", "--arm", "base=a.jsonl", "--arm", "sft=b.jsonl", "--name", "out"]
+    )
+    assert args.arm == ["base=a.jsonl", "sft=b.jsonl"]
+    assert args.name == "out"
+    with pytest.raises(SystemExit):
+        run.build_parser().parse_args(["compare"])

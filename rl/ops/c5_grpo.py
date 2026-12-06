@@ -27,13 +27,27 @@ def _completion_text(completion) -> str:
     return str(completion)
 
 
+def _prompt_token_count(tokenizer, messages: list[dict]) -> int:
+    """Token length of the rendered prompt.
+
+    apply_chat_template(tokenize=True) returns a list of ids on some transformers
+    versions and a BatchEncoding (dict-like) on others; len() of the latter is the
+    number of keys, not tokens.
+    """
+    ids = tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=True)
+    if hasattr(ids, "keys"):
+        ids = ids["input_ids"]
+    return len(ids)
+
+
 def _build_train_rows(
     paths: Paths,
     *,
     tokenizer,
-    limit: int,
+    limit: int | None,
     max_prompt_tokens: int,
 ) -> list[dict]:
+    # limit=None keeps every usable row (SFT all-train arm, rl/ops/sft.py).
     from text2sql.data import SYSTEM, build_prompt, load_examples, load_schemas, serialize_schema
 
     schemas = load_schemas(paths.tables_json)
@@ -61,17 +75,12 @@ def _build_train_rows(
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": user},
         ]
-        ids = tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=True
-        )
-        if not isinstance(ids, list):
-            ids = list(ids)
-        if len(ids) > max_prompt_tokens:
+        if _prompt_token_count(tokenizer, messages) > max_prompt_tokens:
             skipped_long += 1
             continue
 
         rows.append({"prompt": messages, "db_id": ex.db_id, "gold_sql": ex.query})
-        if len(rows) >= limit:
+        if limit is not None and len(rows) >= limit:
             break
 
     print(

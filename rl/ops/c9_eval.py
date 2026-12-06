@@ -8,6 +8,7 @@ Writes: outputs/c9_eval/{summary,predictions_*.jsonl,failure_gallery}.json
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -22,6 +23,31 @@ def _load_slice(paths: Paths, *, limit: int | None) -> list[dict]:
     if limit is not None:
         rows = rows[: max(0, int(limit))]
     return rows
+
+
+def _load_rows(paths: Paths, *, full_dev: bool, limit: int | None) -> list[dict]:
+    """Slice rows, or every dev.json row with index = its position in dev.json.
+
+    slice_300.json indexes rows the same way, so slice numbers can be read off a
+    full-dev run by filtering on index.
+    """
+    if not full_dev:
+        return _load_slice(paths, limit=limit)
+    dev = json.loads(paths.dev_json.read_text(encoding="utf-8"))
+    rows = [
+        {"index": i, "db_id": r["db_id"], "question": r["question"], "query": r["query"]}
+        for i, r in enumerate(dev)
+    ]
+    if limit is not None:
+        rows = rows[: max(0, int(limit))]
+    return rows
+
+
+def _check_tag(tag: str) -> str:
+    """Arm tag used in file names and summary keys."""
+    if not re.fullmatch(r"[a-z0-9_]+", tag or "") or tag == "base":
+        raise ValueError(f"--tag must match [a-z0-9_]+ and not be 'base', got {tag!r}")
+    return tag
 
 
 def _load_model(
@@ -295,11 +321,16 @@ def run_c9(
     skip_base: bool = False,
     skip_rl: bool = False,
     out_name: str | None = None,
+    tag: str = "rl",
+    full_dev: bool = False,
 ) -> Path:
     # out_name: output folder under outputs/, so a second adapter's eval does not
     # overwrite the default c9_eval files. Callers: run.py eval --name.
+    # tag: name of the adapter arm (predictions_<tag>.jsonl, summary key).
+    # full_dev: score all of dev.json instead of the 300 slice.
     if out_name is not None and (not out_name or Path(out_name).name != out_name):
         raise ValueError(f"--name must be a plain folder name, got {out_name!r}")
+    tag = _check_tag(tag)
     for p in ensure_pythonpath():
         if p not in sys.path:
             sys.path.insert(0, p)
@@ -327,8 +358,9 @@ def run_c9(
                 f"adapter missing adapter_config.json: {adapter_path}"
             )
 
-    rows = _load_slice(paths, limit=limit)
-    out_dir = paths.outputs / (out_name or ("c9_eval_smoke" if smoke else "c9_eval"))
+    rows = _load_rows(paths, full_dev=full_dev, limit=limit)
+    default_name = ("c9_eval_full" if full_dev else "c9_eval") + ("_smoke" if smoke else "")
+    out_dir = paths.outputs / (out_name or default_name)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     summaries: dict[str, dict] = {}
@@ -350,9 +382,9 @@ def run_c9(
                 "No adapter found. Pass --adapter PATH or place C7 under "
                 "outputs/c7_main/adapter"
             )
-        summaries["rl"] = _eval_arm(
+        summaries[tag] = _eval_arm(
             paths,
-            tag="rl",
+            tag=tag,
             model_name=model_name,
             smoke=smoke,
             cfg=cfg,
@@ -363,23 +395,23 @@ def run_c9(
         )
 
     gallery: list[dict] = []
-    if "base" in summaries and "rl" in summaries:
+    if "base" in summaries and tag in summaries:
         gallery = _failure_gallery(
             out_dir / "predictions_base.jsonl",
-            out_dir / "predictions_rl.jsonl",
+            out_dir / f"predictions_{tag}.jsonl",
         )
         (out_dir / "failure_gallery.json").write_text(
             json.dumps(gallery, indent=2), encoding="utf-8"
         )
 
     delta = None
-    if "base" in summaries and "rl" in summaries:
+    if "base" in summaries and tag in summaries:
         delta = {
-            "execution_accuracy": summaries["rl"]["execution_accuracy"]
+            "execution_accuracy": summaries[tag]["execution_accuracy"]
             - summaries["base"]["execution_accuracy"],
-            "mean_ladder": summaries["rl"]["mean_ladder"]
+            "mean_ladder": summaries[tag]["mean_ladder"]
             - summaries["base"]["mean_ladder"],
-            "valid_wrong_rate": summaries["rl"]["valid_wrong_rate"]
+            "valid_wrong_rate": summaries[tag]["valid_wrong_rate"]
             - summaries["base"]["valid_wrong_rate"],
         }
 
@@ -387,6 +419,7 @@ def run_c9(
         "chunk": "C9",
         "smoke": smoke,
         "n": len(rows),
+        "rows": "full_dev" if full_dev else "slice_300",
         "slice": str(paths.slice_file),
         "arms": summaries,
         "delta": delta,

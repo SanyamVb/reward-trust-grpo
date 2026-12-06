@@ -90,6 +90,18 @@ def cmd_train(args: argparse.Namespace) -> None:
     from rl.ops.c5_grpo import run_c6_short, run_c8_ablation, run_grpo
 
     smoke = not args.main
+    if args.mode in ("sft-matched", "sft-alltrain"):
+        # C13: LoRA SFT baseline on gold SQL. Always Unsloth; --stack is not consulted.
+        from rl.ops.sft import run_sft
+
+        print("SFT modes always use the Unsloth stack (LoRA only)")
+        run_sft(
+            _paths(),
+            arm=args.mode.removeprefix("sft-"),
+            smoke=smoke,
+            max_steps=args.max_steps,
+        )
+        return
     stack = args.stack
     if stack != "trl" and args.mode != "main":
         print(f"--stack {stack} is only wired for --mode main")
@@ -143,8 +155,8 @@ def cmd_eval(args: argparse.Namespace) -> None:
 
     adapter = Path(args.adapter) if args.adapter else None
     if getattr(args, "retry", False):
-        if args.name:
-            print("--name is not supported with --retry")
+        if args.name or args.full_dev or args.tag != "rl":
+            print("--name, --tag and --full-dev are not supported with --retry")
             raise SystemExit(2)
         from rl.ops.retry_eval import run_retry_eval
 
@@ -169,7 +181,16 @@ def cmd_eval(args: argparse.Namespace) -> None:
         skip_base=args.skip_base,
         skip_rl=args.skip_rl,
         out_name=args.name,
+        tag=args.tag,
+        full_dev=args.full_dev,
     )
+
+
+def cmd_compare(args: argparse.Namespace) -> None:
+    # Callers: CLI `python run.py compare --arm NAME=FILE ...` (local, no GPU).
+    from rl.ops.compare import run_compare
+
+    run_compare(_paths(), args.arm, out_name=args.name)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -210,8 +231,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--limit", type=int, default=16, help="Max train prompts to load")
     sp.set_defaults(func=cmd_c5)
 
-    sp = sub.add_parser("train", help="Short/main RL or ablation")
-    sp.add_argument("--mode", choices=["short", "main", "ablation"], default="short")
+    sp = sub.add_parser("train", help="Short/main RL, ablation, or LoRA SFT baseline")
+    sp.add_argument(
+        "--mode",
+        choices=["short", "main", "ablation", "sft-matched", "sft-alltrain"],
+        default="short",
+        help="sft-matched: SFT on the 128 RL questions; sft-alltrain: SFT on all train questions",
+    )
     gt = sp.add_mutually_exclusive_group()
     gt.add_argument("--smoke", action="store_true", help="0.5B (default if neither flag)")
     gt.add_argument("--main", action="store_true", help="3B instead of 0.5B smoke")
@@ -249,7 +275,28 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Output folder under outputs/ (default c9_eval); not supported with --retry",
     )
+    sp.add_argument(
+        "--tag",
+        default="rl",
+        help="Name of the adapter arm in file names, e.g. sft_matched (default rl)",
+    )
+    sp.add_argument(
+        "--full-dev",
+        action="store_true",
+        help="Score all of Spider dev (1,034) instead of the 300 slice",
+    )
     sp.set_defaults(func=cmd_eval)
+
+    sp = sub.add_parser("compare", help="Compare arms from prediction files (local, no GPU)")
+    sp.add_argument(
+        "--arm",
+        action="append",
+        required=True,
+        metavar="NAME=FILE",
+        help="Arm name and predictions file relative to outputs/; repeat per arm, first is the reference",
+    )
+    sp.add_argument("--name", default="c13_compare", help="Output folder under outputs/")
+    sp.set_defaults(func=cmd_compare)
 
     return p
 
