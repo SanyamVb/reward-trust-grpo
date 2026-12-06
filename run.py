@@ -56,6 +56,7 @@ def cmd_setup(args: argparse.Namespace) -> None:
         skip_deps=args.skip_deps,
         refresh_slice=args.refresh_slice,
         with_evaluator=not args.no_evaluator,
+        unsloth=args.unsloth,
     )
 
 
@@ -89,6 +90,10 @@ def cmd_train(args: argparse.Namespace) -> None:
     from rl.ops.c5_grpo import run_c6_short, run_c8_ablation, run_grpo
 
     smoke = not args.main
+    stack = args.stack
+    if stack != "trl" and args.mode != "main":
+        print(f"--stack {stack} is only wired for --mode main")
+        raise SystemExit(2)
     if args.mode == "short":
         run_c6_short(
             _paths(),
@@ -99,15 +104,23 @@ def cmd_train(args: argparse.Namespace) -> None:
         )
         return
     if args.mode == "main":
+        # Second stack gets its own output folder so it never overwrites c7_main.
+        if stack == "unsloth":
+            run_name = "c10_unsloth_smoke" if smoke else "c10_unsloth_main"
+            chunk = "C10"
+        else:
+            run_name = "c7_main_smoke" if smoke else "c7_main"
+            chunk = "C7"
         run_grpo(
             _paths(),
             smoke=smoke,
             max_steps=args.max_steps or 200,
             num_generations=args.num_generations,
             limit=args.limit,
-            run_name="c7_main_smoke" if smoke else "c7_main",
-            chunk="C7",
+            run_name=run_name,
+            chunk=chunk,
             save_adapter=True,
+            stack=stack,
         )
         return
     if args.mode == "ablation":
@@ -130,6 +143,9 @@ def cmd_eval(args: argparse.Namespace) -> None:
 
     adapter = Path(args.adapter) if args.adapter else None
     if getattr(args, "retry", False):
+        if args.name:
+            print("--name is not supported with --retry")
+            raise SystemExit(2)
         from rl.ops.retry_eval import run_retry_eval
 
         run_retry_eval(
@@ -152,6 +168,7 @@ def cmd_eval(args: argparse.Namespace) -> None:
         adapter=adapter,
         skip_base=args.skip_base,
         skip_rl=args.skip_rl,
+        out_name=args.name,
     )
 
 
@@ -167,6 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("setup", help="Install deps + download Spider")
     sp.add_argument("--gpu", action="store_true", help="Also pip install requirements-kaggle.txt")
+    sp.add_argument("--unsloth", action="store_true", help="Also install Unsloth (second training stack)")
     sp.add_argument("--skip-deps", action="store_true")
     sp.add_argument("--refresh-slice", action="store_true", help="Rebuild slice_300 + empty-gold")
     sp.add_argument("--no-evaluator", action="store_true")
@@ -200,6 +218,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max-steps", type=int, default=None, help="Override steps (short default 30)")
     sp.add_argument("--num-generations", type=int, default=None)
     sp.add_argument("--limit", type=int, default=128, help="Max train prompts to load")
+    sp.add_argument(
+        "--stack",
+        choices=["trl", "unsloth"],
+        default="trl",
+        help="Training stack for --mode main (same reward, rows, seed, steps, G)",
+    )
     sp.set_defaults(func=cmd_train)
 
     sp = sub.add_parser("eval", help="Held-out slice eval (+ optional DB-error retry)")
@@ -220,6 +244,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Self-correction: retry on parse/DB error (up to --max-turns), base vs RL",
     )
     sp.add_argument("--max-turns", type=int, default=3, help="Max attempts when --retry")
+    sp.add_argument(
+        "--name",
+        default=None,
+        help="Output folder under outputs/ (default c9_eval); not supported with --retry",
+    )
     sp.set_defaults(func=cmd_eval)
 
     return p
