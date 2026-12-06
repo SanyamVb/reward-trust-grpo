@@ -104,5 +104,10 @@ def test_compare_collects_arms_in_order() -> None:
     )
     assert args.arm == ["base=a.jsonl", "sft=b.jsonl"]
     assert args.name == "out"
+    assert args.train == []
+    with_cost = run.build_parser().parse_args(
+        ["compare", "--arm", "base=a.jsonl", "--arm", "sft=b.jsonl", "--train", "sft=c13_sft_matched"]
+    )
+    assert with_cost.train == ["sft=c13_sft_matched"]
     with pytest.raises(SystemExit):
         run.build_parser().parse_args(["compare"])

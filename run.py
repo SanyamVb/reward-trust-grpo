@@ -190,7 +190,7 @@ def cmd_compare(args: argparse.Namespace) -> None:
     # Callers: CLI `python run.py compare --arm NAME=FILE ...` (local, no GPU).
     from rl.ops.compare import run_compare
 
-    run_compare(_paths(), args.arm, out_name=args.name)
+    run_compare(_paths(), args.arm, out_name=args.name, train_specs=args.train)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -294,6 +294,13 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         metavar="NAME=FILE",
         help="Arm name and predictions file relative to outputs/; repeat per arm, first is the reference",
+    )
+    sp.add_argument(
+        "--train",
+        action="append",
+        default=[],
+        metavar="NAME=DIR",
+        help="Training run folder under outputs/ for an arm (reads its metadata.json for time and memory)",
     )
     sp.add_argument("--name", default="c13_compare", help="Output folder under outputs/")
     sp.set_defaults(func=cmd_compare)

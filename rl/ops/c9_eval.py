@@ -223,6 +223,19 @@ def _eval_arm(
     elapsed = time.time() - t0
     import torch
 
+    from rl.ops.c5_grpo import _lib_versions
+
+    # Peak since process start, so it includes the loaded model. With --skip-base
+    # (one arm per process) this is that arm's inference footprint.
+    peak_gb_per_device = (
+        [
+            round(torch.cuda.max_memory_allocated(dev) / (1024**3), 2)
+            for dev in range(torch.cuda.device_count())
+        ]
+        if device == "cuda"
+        else None
+    )
+
     summary = {
         "tag": tag,
         "model": model_name,
@@ -237,6 +250,8 @@ def _eval_arm(
         "predictions": str(pred_path),
         "device": device,
         "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
+        "peak_gpu_mem_gb_per_device": peak_gb_per_device,
+        "versions": _lib_versions(),
     }
     return summary
 
