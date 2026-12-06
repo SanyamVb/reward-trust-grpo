@@ -67,6 +67,34 @@ def install_deps(gpu: bool = False) -> None:
             print(f"WARN: could not import torchao after upgrade ({e})")
 
 
+def install_unsloth() -> None:
+    """Second training stack. Run after install_deps(gpu=True).
+
+    Follows Unsloth's Kaggle T4 recipe: keep the image's torch (an upgrade can pull
+    a CUDA build the driver cannot load) and skip vLLM.
+    """
+    import importlib.metadata as md
+
+    pins = []
+    for pkg in ("torch", "torchvision"):
+        try:
+            pins.append(f"{pkg}=={md.version(pkg).split('+')[0]}")
+        except md.PackageNotFoundError:
+            pass
+    cmd = [sys.executable, "-m", "pip", "install", "-q", "unsloth", "bitsandbytes", *pins]
+    print("+", " ".join(cmd))
+    subprocess.check_call(cmd)
+    # Unsloth's resolver can move torchao; re-apply the floor transformers needs.
+    cmd = [sys.executable, "-m", "pip", "install", "-q", "-U", "torchao>=0.16.0"]
+    print("+", " ".join(cmd))
+    subprocess.check_call(cmd)
+    for pkg in ("unsloth", "unsloth_zoo", "transformers", "trl", "peft", "torch"):
+        try:
+            print(f"{pkg}={md.version(pkg)}")
+        except md.PackageNotFoundError:
+            print(f"WARN: {pkg} not installed")
+
+
 def download_spider(paths: Paths, cfg: dict | None = None) -> None:
     cfg = cfg or load_config()
     paths.spider_home.mkdir(parents=True, exist_ok=True)
@@ -188,9 +216,12 @@ def run_setup(
     skip_deps: bool = False,
     refresh_slice: bool = False,
     with_evaluator: bool = True,
+    unsloth: bool = False,
 ) -> None:
     if not skip_deps:
         install_deps(gpu=gpu)
+        if unsloth:
+            install_unsloth()
     download_spider(paths)
     if with_evaluator:
         try:

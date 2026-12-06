@@ -294,7 +294,12 @@ def run_c9(
     adapter: Path | None = None,
     skip_base: bool = False,
     skip_rl: bool = False,
+    out_name: str | None = None,
 ) -> Path:
+    # out_name: output folder under outputs/, so a second adapter's eval does not
+    # overwrite the default c9_eval files. Callers: run.py eval --name.
+    if out_name is not None and (not out_name or Path(out_name).name != out_name):
+        raise ValueError(f"--name must be a plain folder name, got {out_name!r}")
     for p in ensure_pythonpath():
         if p not in sys.path:
             sys.path.insert(0, p)
@@ -323,7 +328,7 @@ def run_c9(
             )
 
     rows = _load_slice(paths, limit=limit)
-    out_dir = paths.outputs / ("c9_eval_smoke" if smoke else "c9_eval")
+    out_dir = paths.outputs / (out_name or ("c9_eval_smoke" if smoke else "c9_eval"))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     summaries: dict[str, dict] = {}

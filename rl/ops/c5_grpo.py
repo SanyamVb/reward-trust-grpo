@@ -131,9 +131,12 @@ def _make_grpo_config(
     max_completion: int,
     max_prompt_length: int,
     quantized: bool = False,
+    amp_flags: dict | None = None,
 ):
     from trl import GRPOConfig
 
+    if amp_flags is None:
+        amp_flags = _amp_flags(quantized=quantized)
     base = dict(
         output_dir=str(out_trainer),
         max_steps=max_steps,
@@ -146,7 +149,7 @@ def _make_grpo_config(
         report_to="none",
         remove_unused_columns=False,
         seed=42,
-        **_amp_flags(quantized=quantized),
+        **amp_flags,
     )
     # Prefer disabling checkpoints for a 1-step smoke; set prompt cap when supported.
     for extra in (
@@ -242,6 +245,71 @@ def _wrap_peft(model, peft_config, *, quantized: bool):
     return model
 
 
+LORA_TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+LORA_DROPOUT = 0.05
+
+
+def _normalize_stack(stack: str | None) -> str:
+    """Map CLI/config aliases onto trl | unsloth."""
+    s = (stack or "trl").strip().lower()
+    if s in {"trl", "unsloth"}:
+        return s
+    raise ValueError(f"unknown stack: {stack!r} (use trl|unsloth)")
+
+
+def _load_unsloth_policy(
+    model_name: str,
+    *,
+    smoke: bool,
+    cfg: dict,
+    lora_r: int,
+    max_seq_length: int,
+):
+    """Stack #2: Unsloth loader + LoRA wrap. The trainer is still TRL's GRPOTrainer.
+
+    `import unsloth` must already have run (it patches transformers/trl on import).
+    Sampling stays on transformers (fast_inference=False): Unsloth's own Kaggle T4
+    install skips vLLM. LoRA rank/alpha/dropout/targets match the TRL arm.
+
+    Returns (model, tokenizer, used_4bit).
+    """
+    from unsloth import FastLanguageModel
+
+    use_4bit = _will_use_4bit(smoke=smoke, cfg=cfg)
+    print(f"Loading {model_name} via Unsloth load_in_4bit={use_4bit}")
+    model, tok = FastLanguageModel.from_pretrained(
+        model_name=model_name,
+        max_seq_length=max_seq_length,
+        load_in_4bit=use_4bit,
+        fast_inference=False,
+        max_lora_rank=lora_r,
+    )
+    model = FastLanguageModel.get_peft_model(
+        model,
+        r=lora_r,
+        target_modules=LORA_TARGETS,
+        lora_alpha=lora_r * 2,
+        lora_dropout=LORA_DROPOUT,
+        bias="none",
+        use_gradient_checkpointing="unsloth",
+        random_state=42,
+    )
+    return model, tok, use_4bit
+
+
+def _lib_versions() -> dict:
+    """Installed versions of the training stack (the two arms may not share them)."""
+    import importlib.metadata as md
+
+    out: dict[str, str | None] = {}
+    for pkg in ("torch", "transformers", "trl", "peft", "bitsandbytes", "unsloth", "unsloth_zoo"):
+        try:
+            out[pkg] = md.version(pkg)
+        except md.PackageNotFoundError:
+            out[pkg] = None
+    return out
+
+
 def write_reward_curves(reward_log: Path, out_dir: Path, group_size: int) -> Path:
     """Bucket reward_log.jsonl into per-step means (format / valid / match / ladder)."""
     rows = []
@@ -323,11 +391,24 @@ def run_grpo(
     chunk: str = "C5",
     save_adapter: bool = False,
     reward_mode: str | None = None,
+    stack: str | None = None,
 ) -> Path:
     # Callers: run.py train/c5; run_c6_short; run_c8_ablation (passes reward_mode).
+    # stack="unsloth" swaps only the model loader + LoRA wrap; reward, rows, seed,
+    # steps and group size are shared with the default TRL path.
+    stack = _normalize_stack(stack)
     for p in ensure_pythonpath():
         if p not in sys.path:
             sys.path.insert(0, p)
+
+    if stack == "unsloth":
+        # Must precede the transformers/trl imports below: Unsloth patches both on import.
+        try:
+            import unsloth  # noqa: F401
+        except ImportError as e:
+            raise ImportError(
+                "Unsloth missing. On Kaggle: python run.py setup --gpu --unsloth"
+            ) from e
 
     cfg = load_config()
     model_name = cfg["model"]["smoke"] if smoke else cfg["model"]["main"]
@@ -374,8 +455,19 @@ def run_grpo(
     if reward_log.exists():
         reward_log.unlink()
 
-    print(f"Loading tokenizer {model_name}")
-    tok = AutoTokenizer.from_pretrained(model_name)
+    lora_r = 16 if smoke else int(gcfg.get("lora_r", 32))
+
+    if stack == "unsloth":
+        model, tok, used_4bit = _load_unsloth_policy(
+            model_name,
+            smoke=smoke,
+            cfg=cfg,
+            lora_r=lora_r,
+            max_seq_length=max_prompt_tokens + max_completion,
+        )
+    else:
+        print(f"Loading tokenizer {model_name}")
+        tok = AutoTokenizer.from_pretrained(model_name)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
 
@@ -384,20 +476,20 @@ def run_grpo(
     )
     dataset = Dataset.from_list(rows)
 
-    lora_r = 16 if smoke else int(gcfg.get("lora_r", 32))
-    peft_config = LoraConfig(
-        r=lora_r,
-        lora_alpha=lora_r * 2,
-        lora_dropout=0.05,
-        bias="none",
-        task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
-    )
+    if stack == "trl":
+        peft_config = LoraConfig(
+            r=lora_r,
+            lora_alpha=lora_r * 2,
+            lora_dropout=LORA_DROPOUT,
+            bias="none",
+            task_type="CAUSAL_LM",
+            target_modules=LORA_TARGETS,
+        )
 
-    model, used_4bit = _load_policy_model(model_name, smoke=smoke, cfg=cfg)
-    # Wrap LoRA here (not via GRPOTrainer peft_config): older TRL casts QLoRA
-    # adapters to bf16 even when fp16=True, which breaks GradScaler on T4.
-    model = _wrap_peft(model, peft_config, quantized=used_4bit)
+        model, used_4bit = _load_policy_model(model_name, smoke=smoke, cfg=cfg)
+        # Wrap LoRA here (not via GRPOTrainer peft_config): older TRL casts QLoRA
+        # adapters to bf16 even when fp16=True, which breaks GradScaler on T4.
+        model = _wrap_peft(model, peft_config, quantized=used_4bit)
 
     grpo_args = _make_grpo_config(
         out / "trainer",
@@ -406,6 +498,9 @@ def run_grpo(
         max_completion=max_completion,
         max_prompt_length=max_prompt_tokens,
         quantized=used_4bit,
+        # Unsloth's patched trainer does its own autocast; its GRPO notebooks set
+        # neither flag, so the Trainer-level AMP stays off for that arm.
+        amp_flags={"bf16": False, "fp16": False} if stack == "unsloth" else None,
     )
 
     reward_state = {
@@ -463,7 +558,7 @@ def run_grpo(
         return rewards
 
     print(
-        f"Starting GRPO [{chunk}]: model={model_name} steps={max_steps} "
+        f"Starting GRPO [{chunk}]: stack={stack} model={model_name} steps={max_steps} "
         f"G={G} lora_r={lora_r} mode={reward_mode} out={out}"
     )
     if torch.cuda.is_available():
@@ -527,6 +622,8 @@ def run_grpo(
         "curves": str(curves_path),
         "adapter": str(adapter_dir) if adapter_dir is not None else None,
         "base_model": model_name,
+        "stack": stack,
+        "versions": _lib_versions(),
     }
     meta_path = out / "metadata.json"
     # Keep C5 filename for backward compatibility

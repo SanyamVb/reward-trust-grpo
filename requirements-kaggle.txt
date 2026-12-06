@@ -15,4 +15,4 @@ matplotlib>=3.8
 sqlparse>=0.5
 nltk>=3.8
 func_timeout>=4.3
-# Unsloth is optional (C10); install separately if the image supports it.
+# Unsloth (second training stack) is optional: python run.py setup --gpu --unsloth
