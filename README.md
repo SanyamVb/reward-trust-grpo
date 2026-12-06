@@ -129,6 +129,37 @@ A supervised baseline for the RL run. Both adapters start from the same base mod
 
 **Follow-up, not run.** Both adapters on full Spider dev (1,034 questions) to see whether the 3.3 pp gap separates; SFT on all usable train questions; an SFT run with mixed precision on to see whether its memory peak drops.
 
+### Stored values in the prompt (no extra training)
+
+**Where the idea came from.** We read the mistakes the RL adapter still made on the 300 held-out questions. In 10 of its 69 valid-wrong answers, a filter used a text value that differs from the gold query's. The clearest case: the question says "French citizens", the model writes `Citizenship != 'French'`, and the column holds `'France'`. The model had only the schema to go on, so it was guessing how values are written. We thought showing it real values would help, and it did.
+
+**What changed.** For every text column, the eval reads the 5 most common stored values from the database and appends them under the schema in the prompt. Nothing else changes: same base model, same RL adapter with no further training, same single greedy query per question. The values come from the database, never from the gold query. For the question above, the prompt gains:
+
+```
+-- stored values per text column ('...' means the column has more):
+-- singer.Name: 'Abigail Johnson', 'Alice Walton', 'Christy Walton', 'Gina Rinehart', 'Iris Fontbona', ...
+-- singer.Citizenship: 'United States', 'Australia', 'Chile', 'France', 'Germany'
+```
+
+| Same 300 questions, greedy | RL (Unsloth) | RL + stored values |
+|---|---:|---:|
+| Execution accuracy | 68.3% | **71.3%** |
+| 95% interval | 62.9–73.3 | 66.0–76.2 |
+| Runs without error | 91.3% | 91.7% |
+| Valid-wrong | 23.0% | **20.3%** |
+
+Paired against the same adapter without values: **12 fixed**, **3 regressed**, net **+9** (exact McNemar p = 0.035).
+
+![Stored values held-out accuracy](docs/figures/values_heldout.png)
+
+**It lowered valid-wrong, which neither RL nor SFT did.** Those left it at 23–24%. Here it falls to 20.3%, and SQL that fails to run barely moves, so the gain is in quiet wrong answers becoming right ones.
+
+**It helped in two ways.** Five of the 12 fixes change a text value, such as `'French'` → `'France'` and `'Bachelors'` → `'Bachelor'`. Others come from the model seeing what a column holds: `car_makers.Country` stores ids, so "car makers in France" needs a lookup through the `countries` table, and with the values shown the model writes that lookup. Each of the 3 regressions dropped a join or lookup the model had written before.
+
+**Limits.** The idea came from reading failures on these same 300 questions, so this number is on the optimistic side; full Spider dev is the clean check. It is one run with K=5, which was not tuned. The adapter was never trained on prompts that contain values. The schema text in the prompt grows from about 750 to about 1,800 characters per question. This is a small stand-in for the value-grounding part of tools like NVIDIA Auto Ontology, not that tool.
+
+**Follow-up, not run.** The base model with stored values and no adapter, which would show how much of the RL gain values alone recover; both arms on full Spider dev.
+
 ---
 
 ## Run
@@ -157,6 +188,10 @@ python run.py compare \
   --arm rl_unsloth=c10_unsloth_eval/predictions_rl.jsonl \
   --arm sft_matched=c13_sft_matched_eval/predictions_sft_matched.jsonl \
   --train rl_unsloth=c10_unsloth_main --train sft_matched=c13_sft_matched
+
+# Stored values in the prompt (no training): 5 values per text column
+python run.py eval --main --skip-base --tag rl_unsloth --values 5 \
+  --adapter outputs/c10_unsloth_main/adapter --name c11_values_rl_unsloth
 ```
 
 `python run.py` is the only entrypoint. Outputs land in `./outputs/` locally or `/kaggle/working/outputs/` on Kaggle.
