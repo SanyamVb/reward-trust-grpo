@@ -562,7 +562,9 @@ def run_grpo(
         f"G={G} lora_r={lora_r} mode={reward_mode} out={out}"
     )
     if torch.cuda.is_available():
-        torch.cuda.reset_peak_memory_stats()
+        # Kaggle "T4 x2" exposes two GPUs; reset every one so per-device peaks are comparable.
+        for dev in range(torch.cuda.device_count()):
+            torch.cuda.reset_peak_memory_stats(dev)
         torch.cuda.synchronize()
 
     t0 = time.time()
@@ -591,9 +593,16 @@ def run_grpo(
         print(f"saved adapter → {adapter_dir}")
 
     peak_gb = None
+    peak_gb_per_device: list[float] | None = None
     if torch.cuda.is_available():
         torch.cuda.synchronize()
+        # peak_gpu_mem_gb is the current device only (cuda:0). With device_map="auto"
+        # on two GPUs a model can be split, so also record every device.
         peak_gb = round(torch.cuda.max_memory_allocated() / (1024**3), 2)
+        peak_gb_per_device = [
+            round(torch.cuda.max_memory_allocated(dev) / (1024**3), 2)
+            for dev in range(torch.cuda.device_count())
+        ]
 
     curves_path = write_reward_curves(reward_log, out, G)
 
@@ -617,6 +626,7 @@ def run_grpo(
         "mean_binary": reward_state["sums"]["binary"] / n,
         "train_seconds": round(elapsed, 1),
         "peak_gpu_mem_gb": peak_gb,
+        "peak_gpu_mem_gb_per_device": peak_gb_per_device,
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "train_loss": getattr(result, "training_loss", None),
         "curves": str(curves_path),
