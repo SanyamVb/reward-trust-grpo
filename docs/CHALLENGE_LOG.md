@@ -12,6 +12,25 @@ Format per entry: **symptom → cause → fix → lesson**.
 
 ---
 
+## Decisions (locked choices)
+
+### D1. Base model = Qwen2.5-Coder-Instruct (not a newer family for this run)
+- **Choice:** `Qwen2.5-Coder-0.5B-Instruct` (smoke / ablation) and `Qwen2.5-Coder-3B-Instruct` (main GRPO + held-out).
+- **Why 2.5-Coder:**
+  - Code/SQL-oriented instruct checkpoint (fits Text-to-SQL better than a general chat base).
+  - Matches the Lawson SFT stack we extend (chat template, LoRA targets, known path).
+  - Already proven on Kaggle T4 with TRL GRPO + 4-bit QLoRA (including the bf16/GradScaler fixes in this log).
+  - Size split is deliberate: 3B for the main claim; 0.5B so the reward ablation stays cheap under a **matched completion budget**.
+- **Why not newer models (e.g. Qwen3.5-4B) as a silent replace:**
+  - Stronger general/multimodal base ≠ free upgrade for this harness.
+  - Qwen3.5-4B defaults to **thinking-mode** traces — noise for an execution/ladder reward unless explicitly disabled.
+  - Different architecture + newer `transformers` requirements; not a Coder-specialized drop-in.
+  - Swapping mid-project invalidates the locked before/after on the same base (adapters and slice numbers are family-specific).
+- **If revisited:** run as a **separate arm** (same reward, same `slice_300`), not a replace-in-place.
+- **Lesson:** Model choice is a reproducibility decision, not a leaderboard chase. Pin the family that makes the reward question answerable on one T4.
+
+---
+
 ## C1 — Data / environment
 
 ### 1. Empty-gold train questions dilute the ladder
@@ -117,4 +136,4 @@ Format per entry: **symptom → cause → fix → lesson**.
 
 ---
 
-*Last updated: 2026-12-05 — C7 closed; adapter landed locally from Kaggle zip.*
+*Last updated: 2026-12-06 — added D1 (why Qwen2.5-Coder vs newer bases).*
