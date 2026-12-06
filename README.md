@@ -23,6 +23,22 @@ Built on [Lawson-Darrow/Text-to-SQL-Finetune](https://github.com/Lawson-Darrow/T
 
 Paired on the same 300 questions: **27 fixed**, **11 regressed**, net **+16**.
 
+### DB-error retry (same 300 IDs, greedy, ≤3 turns)
+
+A second chance only when the SQL fails to parse or SQLite errors. The message is the error text, never the gold query or rows. Valid-wrong is not retried.
+
+| | Base 3B | After RL |
+|---|---:|---:|
+| Turn 1 execution accuracy | 60.3% | 65.7% |
+| After retry | **61.7%** | **68.3%** |
+| Retry gain | +1.3 pp | +2.7 pp |
+| Erroring after turn 1 | 48 | 30 |
+| Fixed by retry | 4 / 48 (8.3%) | 8 / 30 (26.7%) |
+
+The training lift at turn 1 (+5.3 pp) is larger than what retry adds to the base model (+1.3 pp). Base plus retry (61.7%) still sits under RL with no retry (65.7%). RL also repairs a larger share of the answers that actually error (8 of 30 vs 4 of 48). Turn 3 adds one more correct query for RL and none for base. Most of the slice never gets a second turn, and valid-wrong has no signal, so the retry ceiling is that erroring subset.
+
+![Held-out DB-error retry](docs/figures/retry_heldout.png)
+
 ![Held-out before vs after](docs/figures/heldout_before_after.png)
 
 ![Paired outcomes](docs/figures/heldout_paired.png)
