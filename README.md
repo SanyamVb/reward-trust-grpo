@@ -51,16 +51,16 @@ The training lift at turn 1 (+5.3 pp) is larger than what retry adds to the base
 
 Online reward is noisy per step (each point is one prompt’s group). Rolling means and step windows both drift up, then plateau.
 
-![Train rolling match and ladder](docs/figures/train_rolling.png)
+![Train rolling match](docs/figures/train_rolling.png)
 
 ![Train match by window](docs/figures/train_match_windows.png)
 
-| Step window | Mean match | Mean ladder |
-|---|---:|---:|
-| 0–49 | 67.7% | 3.95 |
-| 50–99 | 72.3% | 4.22 |
-| 100–149 | 77.0% | 4.57 |
-| 150–199 | 77.2% | 4.57 |
+| Step window | Mean match |
+|---|---:|
+| 0–49 | 67.7% |
+| 50–99 | 72.3% |
+| 100–149 | 77.0% |
+| 150–199 | 77.2% |
 
 ### Reward ablation (matched budget)
 
