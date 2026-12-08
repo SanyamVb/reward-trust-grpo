@@ -266,11 +266,11 @@ else:
 Set `data.slice_file` in `configs/default.yaml` to `data/full_dev_as_slice.json`, then:
 
 ```python
-!python run.py eval --main --retry --feedback hints --values 5 --skip-base \
+!python run.py eval --main --retry --feedback hints_empty --values 5 --skip-base \
     --adapter outputs/c10_unsloth_main/adapter --tag rl_unsloth --name c14_retry_hints
 ```
 
-`error` in place of `hints` is the plain SQLite-error retry. A query that already runs is left as it is.
+`hints_empty` is the hint retry in the results table: the SQLite error plus one schema line, and a query that returns no rows is also sent back. `error` in its place is the plain SQLite-error retry. A query that runs and returns rows is left as it is.
 
 ## Reward and training
 
