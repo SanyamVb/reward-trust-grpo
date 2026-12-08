@@ -1,7 +1,6 @@
 """Download Spider + optional evaluator; refresh slice / empty-gold report.
 
-Callers: ``run.py setup``. Glob: no prior ops/setup_data.py.
-Writes under T2S_HOME and data/*.json. User: Kaggle single-script reorg.
+Callers: ``run.py setup``. Writes under T2S_HOME and data/*.json.
 """
 
 from __future__ import annotations

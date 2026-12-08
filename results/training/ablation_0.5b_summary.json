@@ -1,0 +1,88 @@
+{
+  "chunk": "C8",
+  "smoke": true,
+  "budget": {
+    "optimizer_steps": 30,
+    "num_generations": 4,
+    "n_train_rows_cap": 128,
+    "completions_per_arm": 120,
+    "seed": 42,
+    "matched_on": "optimizer_steps \u00d7 group_size (completions), seed, model, LoRA, lengths",
+    "not_matched_on": "wall_clock"
+  },
+  "arms": {
+    "ladder": {
+      "chunk": "C8",
+      "model": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+      "smoke": true,
+      "max_steps": 30,
+      "optimizer_steps": 30,
+      "num_generations": 4,
+      "lora_r": 16,
+      "reward_mode": "ladder",
+      "n_train_rows": 128,
+      "n_reward_calls": 120,
+      "n_reward_batches": 30,
+      "mean_format": 0.9833333333333333,
+      "mean_execution": 0.15,
+      "mean_result": 0.4,
+      "mean_ladder": 1.5333333333333334,
+      "mean_binary": 0.4325000000000009,
+      "train_seconds": 139.6,
+      "peak_gpu_mem_gb": 1.12,
+      "gpu": "Tesla T4",
+      "train_loss": 0.08066434587041536,
+      "curves": "/kaggle/working/outputs/c8_ladder_smoke/curves.json",
+      "adapter": "/kaggle/working/outputs/c8_ladder_smoke/adapter",
+      "base_model": "Qwen/Qwen2.5-Coder-0.5B-Instruct"
+    },
+    "binary_format": {
+      "chunk": "C8",
+      "model": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+      "smoke": true,
+      "max_steps": 30,
+      "optimizer_steps": 30,
+      "num_generations": 4,
+      "lora_r": 16,
+      "reward_mode": "binary_format",
+      "n_train_rows": 128,
+      "n_reward_calls": 120,
+      "n_reward_batches": 30,
+      "mean_format": 0.9666666666666667,
+      "mean_execution": -0.1,
+      "mean_result": 0.4,
+      "mean_ladder": 1.2666666666666666,
+      "mean_binary": 0.3983333333333342,
+      "train_seconds": 161.2,
+      "peak_gpu_mem_gb": 1.15,
+      "gpu": "Tesla T4",
+      "train_loss": 0.0693755365908146,
+      "curves": "/kaggle/working/outputs/c8_binary_smoke/curves.json",
+      "adapter": "/kaggle/working/outputs/c8_binary_smoke/adapter",
+      "base_model": "Qwen/Qwen2.5-Coder-0.5B-Instruct"
+    }
+  },
+  "compare": {
+    "mean_ladder_online": {
+      "ladder_arm": 1.5333333333333334,
+      "binary_arm": 1.2666666666666666
+    },
+    "mean_binary_online": {
+      "ladder_arm": 0.4325000000000009,
+      "binary_arm": 0.3983333333333342
+    },
+    "mean_format": {
+      "ladder_arm": 0.9833333333333333,
+      "binary_arm": 0.9666666666666667
+    },
+    "train_seconds": {
+      "ladder_arm": 139.6,
+      "binary_arm": 161.2
+    },
+    "adapters": {
+      "ladder": "/kaggle/working/outputs/c8_ladder_smoke/adapter",
+      "binary_format": "/kaggle/working/outputs/c8_binary_smoke/adapter"
+    }
+  },
+  "note": "Online means are under each arm's training reward. Held-out EX compare: python run.py eval --smoke --adapter <path> (run once per adapter; prefer same --limit)."
+}

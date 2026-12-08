@@ -1,0 +1,183 @@
+
+=== attempt 1 01:12:19 CUDA_VISIBLE_DEVICES=1
++ /usr/bin/python3 run.py eval --main --retry --name c15_full_hints_base_values --feedback hints_empty --skip-rl --values 5
+Loading Qwen/Qwen2.5-Coder-3B-Instruct on cuda
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/434 [00:00<?, ?it/s]Loading weights:   0%|          | 1/434 [00:00<05:18,  1.36it/s]Loading weights:   1%|          | 3/434 [00:00<01:41,  4.23it/s]Loading weights:   1%|          | 5/434 [00:00<01:01,  7.00it/s]Loading weights:   4%|▎         | 16/434 [00:01<00:15, 26.38it/s]Loading weights:   6%|▌         | 27/434 [00:01<00:09, 41.77it/s]Loading weights:   8%|▊         | 33/434 [00:01<00:09, 44.11it/s]Loading weights:   9%|▉         | 40/434 [00:01<00:08, 48.14it/s]Loading weights:  12%|█▏        | 51/434 [00:01<00:06, 59.20it/s]Loading weights:  13%|█▎        | 58/434 [00:01<00:06, 58.95it/s]Loading weights:  15%|█▍        | 65/434 [00:01<00:07, 52.02it/s]Loading weights:  18%|█▊        | 76/434 [00:02<00:05, 61.44it/s]Loading weights:  20%|██        | 87/434 [00:02<00:05, 68.17it/s]Loading weights:  22%|██▏       | 95/434 [00:02<00:05, 66.07it/s]Loading weights:  24%|██▎       | 102/434 [00:02<00:05, 57.74it/s]Loading weights:  26%|██▌       | 112/434 [00:02<00:05, 63.26it/s]Loading weights:  28%|██▊       | 123/434 [00:02<00:04, 69.71it/s]Loading weights:  30%|███       | 131/434 [00:02<00:04, 67.80it/s]Loading weights:  32%|███▏      | 138/434 [00:02<00:05, 58.83it/s]Loading weights:  34%|███▍      | 148/434 [00:03<00:04, 64.29it/s]Loading weights:  37%|███▋      | 159/434 [00:03<00:03, 70.38it/s]Loading weights:  38%|███▊      | 167/434 [00:03<00:03, 68.42it/s]Loading weights:  40%|████      | 174/434 [00:03<00:04, 59.37it/s]Loading weights:  42%|████▏     | 184/434 [00:03<00:03, 64.62it/s]Loading weights:  45%|████▍     | 195/434 [00:03<00:03, 70.48it/s]Loading weights:  47%|████▋     | 203/434 [00:03<00:03, 68.55it/s]Loading weights:  48%|████▊     | 210/434 [00:04<00:03, 59.32it/s]Loading weights:  51%|█████     | 220/434 [00:04<00:03, 64.71it/s]Loading weights:  53%|█████▎    | 231/434 [00:04<00:02, 70.78it/s]Loading weights:  55%|█████▌    | 239/434 [00:04<00:02, 68.91it/s]Loading weights:  57%|█████▋    | 246/434 [00:04<00:03, 59.37it/s]Loading weights:  59%|█████▉    | 256/434 [00:04<00:02, 64.66it/s]Loading weights:  62%|██████▏   | 267/434 [00:04<00:02, 70.55it/s]Loading weights:  63%|██████▎   | 275/434 [00:05<00:02, 68.60it/s]Loading weights:  65%|██████▍   | 282/434 [00:05<00:02, 59.17it/s]Loading weights:  67%|██████▋   | 292/434 [00:05<00:02, 64.38it/s]Loading weights:  70%|██████▉   | 303/434 [00:05<00:01, 69.70it/s]Loading weights:  72%|███████▏  | 311/434 [00:05<00:01, 67.92it/s]Loading weights:  73%|███████▎  | 318/434 [00:05<00:01, 58.91it/s]Loading weights:  76%|███████▌  | 328/434 [00:05<00:01, 64.22it/s]Loading weights:  78%|███████▊  | 339/434 [00:05<00:01, 70.17it/s]Loading weights:  80%|███████▉  | 347/434 [00:06<00:01, 68.47it/s]Loading weights:  82%|████████▏ | 354/434 [00:06<00:01, 59.27it/s]Loading weights:  84%|████████▍ | 364/434 [00:06<00:01, 64.72it/s]Loading weights:  86%|████████▋ | 375/434 [00:06<00:00, 70.56it/s]Loading weights:  88%|████████▊ | 383/434 [00:06<00:00, 68.37it/s]Loading weights:  90%|████████▉ | 390/434 [00:06<00:00, 59.29it/s]Loading weights:  92%|█████████▏| 400/434 [00:06<00:00, 64.76it/s]Loading weights:  95%|█████████▍| 411/434 [00:07<00:00, 70.82it/s]Loading weights:  97%|█████████▋| 419/434 [00:07<00:00, 68.64it/s]Loading weights:  98%|█████████▊| 426/434 [00:07<00:00, 59.28it/s]Loading weights: 100%|██████████| 434/434 [00:07<00:00, 58.64it/s]
+[base] 10/1034 turn1_ex=0.600 final_ex=0.600
+[base] 20/1034 turn1_ex=0.650 final_ex=0.650
+[base] 30/1034 turn1_ex=0.767 final_ex=0.767
+[base] 40/1034 turn1_ex=0.750 final_ex=0.750
+[base] 50/1034 turn1_ex=0.760 final_ex=0.780
+[base] 60/1034 turn1_ex=0.783 final_ex=0.800
+[base] 70/1034 turn1_ex=0.757 final_ex=0.771
+[base] 80/1034 turn1_ex=0.713 final_ex=0.725
+[base] 90/1034 turn1_ex=0.722 final_ex=0.744
+[base] 100/1034 turn1_ex=0.730 final_ex=0.750
+[base] 110/1034 turn1_ex=0.709 final_ex=0.745
+[base] 120/1034 turn1_ex=0.683 final_ex=0.717
+[base] 130/1034 turn1_ex=0.662 final_ex=0.692
+[base] 140/1034 turn1_ex=0.650 final_ex=0.679
+[base] 150/1034 turn1_ex=0.633 final_ex=0.660
+[base] 160/1034 turn1_ex=0.619 final_ex=0.644
+[base] 170/1034 turn1_ex=0.606 final_ex=0.629
+[base] 180/1034 turn1_ex=0.578 final_ex=0.600
+[base] 190/1034 turn1_ex=0.579 final_ex=0.605
+[base] 200/1034 turn1_ex=0.590 final_ex=0.615
+[base] 210/1034 turn1_ex=0.610 final_ex=0.633
+[base] 220/1034 turn1_ex=0.623 final_ex=0.650
+[base] 230/1034 turn1_ex=0.626 final_ex=0.652
+[base] 240/1034 turn1_ex=0.633 final_ex=0.658
+[base] 250/1034 turn1_ex=0.640 final_ex=0.664
+[base] 260/1034 turn1_ex=0.650 final_ex=0.673
+[base] 270/1034 turn1_ex=0.644 final_ex=0.670
+[base] 280/1034 turn1_ex=0.654 final_ex=0.679
+[base] 290/1034 turn1_ex=0.659 final_ex=0.683
+[base] 300/1034 turn1_ex=0.667 final_ex=0.690
+[base] 310/1034 turn1_ex=0.668 final_ex=0.690
+[base] 320/1034 turn1_ex=0.672 final_ex=0.694
+[base] 330/1034 turn1_ex=0.682 final_ex=0.703
+[base] 340/1034 turn1_ex=0.682 final_ex=0.706
+[base] 350/1034 turn1_ex=0.671 final_ex=0.709
+[base] 360/1034 turn1_ex=0.675 final_ex=0.714
+[base] 370/1034 turn1_ex=0.676 final_ex=0.716
+[base] 380/1034 turn1_ex=0.668 final_ex=0.716
+[base] 390/1034 turn1_ex=0.669 final_ex=0.718
+[base] 400/1034 turn1_ex=0.665 final_ex=0.715
+[base] 410/1034 turn1_ex=0.659 final_ex=0.707
+[base] 420/1034 turn1_ex=0.662 final_ex=0.710
+[base] 430/1034 turn1_ex=0.663 final_ex=0.709
+[base] 440/1034 turn1_ex=0.668 final_ex=0.714
+[base] 450/1034 turn1_ex=0.671 final_ex=0.716
+[base] 460/1034 turn1_ex=0.665 final_ex=0.709
+[base] 470/1034 turn1_ex=0.657 final_ex=0.700
+[base] 480/1034 turn1_ex=0.656 final_ex=0.698
+[base] 490/1034 turn1_ex=0.649 final_ex=0.690
+[base] 500/1034 turn1_ex=0.648 final_ex=0.688
+[base] 510/1034 turn1_ex=0.647 final_ex=0.686
+[base] 520/1034 turn1_ex=0.652 final_ex=0.690
+[base] 530/1034 turn1_ex=0.657 final_ex=0.694
+[base] 540/1034 turn1_ex=0.652 final_ex=0.689
+[base] 550/1034 turn1_ex=0.644 final_ex=0.687
+[base] 560/1034 turn1_ex=0.645 final_ex=0.688
+[base] 570/1034 turn1_ex=0.649 final_ex=0.691
+[base] 580/1034 turn1_ex=0.641 final_ex=0.683
+[base] 590/1034 turn1_ex=0.641 final_ex=0.681
+[base] 600/1034 turn1_ex=0.645 final_ex=0.685
+[base] 610/1034 turn1_ex=0.651 final_ex=0.690
+[base] 620/1034 turn1_ex=0.650 final_ex=0.689
+[base] 630/1034 turn1_ex=0.651 final_ex=0.690
+[base] 640/1034 turn1_ex=0.647 final_ex=0.686
+[base] 650/1034 turn1_ex=0.645 final_ex=0.683
+[base] 660/1034 turn1_ex=0.648 final_ex=0.686
+[base] 670/1034 turn1_ex=0.652 final_ex=0.691
+[base] 680/1034 turn1_ex=0.657 final_ex=0.696
+[base] 690/1034 turn1_ex=0.661 final_ex=0.699
+[base] 700/1034 turn1_ex=0.661 final_ex=0.699
+[base] 710/1034 turn1_ex=0.662 final_ex=0.701
+[base] 720/1034 turn1_ex=0.657 final_ex=0.696
+[base] 730/1034 turn1_ex=0.658 final_ex=0.696
+[base] 740/1034 turn1_ex=0.658 final_ex=0.696
+[base] 750/1034 turn1_ex=0.657 final_ex=0.695
+[base] 760/1034 turn1_ex=0.659 final_ex=0.696
+[base] 770/1034 turn1_ex=0.652 final_ex=0.688
+[base] 780/1034 turn1_ex=0.645 final_ex=0.681
+[base] 790/1034 turn1_ex=0.638 final_ex=0.673
+[base] 800/1034 turn1_ex=0.631 final_ex=0.666
+[base] 810/1034 turn1_ex=0.635 final_ex=0.669
+[base] 820/1034 turn1_ex=0.630 final_ex=0.666
+[base] 830/1034 turn1_ex=0.633 final_ex=0.667
+[base] 840/1034 turn1_ex=0.636 final_ex=0.671
+[base] 850/1034 turn1_ex=0.640 final_ex=0.675
+[base] 860/1034 turn1_ex=0.642 final_ex=0.677
+[base] 870/1034 turn1_ex=0.643 final_ex=0.677
+[base] 880/1034 turn1_ex=0.647 final_ex=0.681
+[base] 890/1034 turn1_ex=0.647 final_ex=0.681
+[base] 900/1034 turn1_ex=0.649 final_ex=0.682
+[base] 910/1034 turn1_ex=0.647 final_ex=0.680
+[base] 920/1034 turn1_ex=0.647 final_ex=0.679
+[base] 930/1034 turn1_ex=0.642 final_ex=0.674
+[base] 940/1034 turn1_ex=0.644 final_ex=0.677
+[base] 950/1034 turn1_ex=0.641 final_ex=0.674
+[base] 960/1034 turn1_ex=0.637 final_ex=0.670
+[base] 970/1034 turn1_ex=0.639 final_ex=0.671
+[base] 980/1034 turn1_ex=0.639 final_ex=0.670
+[base] 990/1034 turn1_ex=0.642 final_ex=0.674
+[base] 1000/1034 turn1_ex=0.643 final_ex=0.674
+[base] 1010/1034 turn1_ex=0.647 final_ex=0.677
+[base] 1020/1034 turn1_ex=0.650 final_ex=0.680
+[base] 1030/1034 turn1_ex=0.651 final_ex=0.683
+[base] 1034/1034 turn1_ex=0.651 final_ex=0.683
+{
+  "eval": "retry_db_feedback",
+  "smoke": false,
+  "n": 1034,
+  "max_turns": 3,
+  "feedback": "hints_empty",
+  "value_samples": 5,
+  "slice": "/tmp/reward-trust-grpo/data/full_dev_as_slice.json",
+  "arms": {
+    "base": {
+      "tag": "base",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "adapter": null,
+      "max_turns": 3,
+      "feedback": "hints_empty",
+      "value_samples": 5,
+      "n": 1034,
+      "per_turn": [
+        {
+          "turn": 1,
+          "execution_accuracy": 0.6508704061895552,
+          "attempted": 1034,
+          "retried": 201
+        },
+        {
+          "turn": 2,
+          "execution_accuracy": 0.6798839458413927,
+          "attempted": 201,
+          "retried": 76
+        },
+        {
+          "turn": 3,
+          "execution_accuracy": 0.6827852998065764,
+          "attempted": 76,
+          "retried": 0
+        }
+      ],
+      "execution_accuracy_turn1": 0.6508704061895552,
+      "execution_accuracy_final": 0.6827852998065764,
+      "gain_pp": 0.031914893617021274,
+      "n_match_turn1": 673,
+      "n_match_final": 706,
+      "erroring_after_turn1": 129,
+      "fixed_by_retry": 30,
+      "fix_rate_among_erroring": 0.23255813953488372,
+      "empty_after_turn1": 72,
+      "empty_correct_at_turn1": 36,
+      "empty_fixed": 3,
+      "empty_broken": 0,
+      "n_match_no_empty_retry": 703,
+      "execution_accuracy_no_empty_retry": 0.6798839458413927,
+      "seconds": 4129.1,
+      "predictions": "/kaggle/working/outputs/c15_full_hints_base_values/predictions_base.jsonl",
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "peak_gpu_mem_gb_per_device": [
+        2.63
+      ],
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "transformers": "5.17.0",
+        "trl": "1.15.0",
+        "peft": "0.22.0",
+        "bitsandbytes": "0.50.2",
+        "unsloth": "2026.12.4",
+        "unsloth_zoo": "2026.12.3"
+      }
+    }
+  },
+  "compare": null
+}
+wrote /kaggle/working/outputs/c15_full_hints_base_values/summary.json

@@ -1,0 +1,156 @@
+
+=== attempt 1 19:56:51 CUDA_VISIBLE_DEVICES=0
++ /usr/bin/python3 run.py eval --main --full-dev --name c13_full_base --skip-rl
+Loading Qwen/Qwen2.5-Coder-3B-Instruct on cuda
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s]Fetching 2 files:  50%|█████     | 1/2 [00:32<00:32, 32.79s/it]Fetching 2 files: 100%|██████████| 2/2 [00:34<00:00, 14.78s/it]Fetching 2 files: 100%|██████████| 2/2 [00:34<00:00, 17.48s/it]
+Loading weights:   0%|          | 0/434 [00:00<?, ?it/s]Loading weights:   0%|          | 1/434 [00:00<05:39,  1.27it/s]Loading weights:   1%|          | 3/434 [00:00<01:54,  3.78it/s]Loading weights:   1%|          | 5/434 [00:01<01:07,  6.36it/s]Loading weights:   4%|▎         | 16/434 [00:01<00:17, 24.36it/s]Loading weights:   6%|▌         | 27/434 [00:01<00:10, 39.33it/s]Loading weights:   8%|▊         | 33/434 [00:01<00:09, 41.88it/s]Loading weights:   9%|▉         | 40/434 [00:01<00:08, 45.71it/s]Loading weights:  12%|█▏        | 51/434 [00:01<00:06, 56.57it/s]Loading weights:  13%|█▎        | 58/434 [00:01<00:06, 56.87it/s]Loading weights:  15%|█▍        | 65/434 [00:02<00:07, 50.37it/s]Loading weights:  18%|█▊        | 76/434 [00:02<00:06, 59.32it/s]Loading weights:  20%|██        | 87/434 [00:02<00:05, 66.02it/s]Loading weights:  22%|██▏       | 94/434 [00:02<00:05, 63.35it/s]Loading weights:  23%|██▎       | 101/434 [00:02<00:06, 54.22it/s]Loading weights:  26%|██▌       | 112/434 [00:02<00:05, 61.90it/s]Loading weights:  28%|██▊       | 123/434 [00:02<00:04, 66.94it/s]Loading weights:  30%|██▉       | 130/434 [00:02<00:04, 63.83it/s]Loading weights:  32%|███▏      | 137/434 [00:03<00:05, 54.70it/s]Loading weights:  34%|███▍      | 148/434 [00:03<00:04, 62.05it/s]Loading weights:  37%|███▋      | 159/434 [00:03<00:04, 67.63it/s]Loading weights:  38%|███▊      | 166/434 [00:03<00:04, 64.33it/s]Loading weights:  40%|███▉      | 173/434 [00:03<00:04, 55.16it/s]Loading weights:  42%|████▏     | 184/434 [00:03<00:04, 62.44it/s]Loading weights:  45%|████▍     | 195/434 [00:04<00:03, 68.39it/s]Loading weights:  47%|████▋     | 203/434 [00:04<00:03, 66.29it/s]Loading weights:  48%|████▊     | 210/434 [00:04<00:03, 57.29it/s]Loading weights:  51%|█████     | 220/434 [00:04<00:03, 62.66it/s]Loading weights:  53%|█████▎    | 231/434 [00:04<00:02, 68.63it/s]Loading weights:  55%|█████▌    | 239/434 [00:04<00:02, 66.70it/s]Loading weights:  57%|█████▋    | 246/434 [00:04<00:03, 57.37it/s]Loading weights:  59%|█████▉    | 256/434 [00:05<00:02, 62.44it/s]Loading weights:  62%|██████▏   | 267/434 [00:05<00:02, 68.29it/s]Loading weights:  63%|██████▎   | 274/434 [00:05<00:02, 64.97it/s]Loading weights:  65%|██████▍   | 281/434 [00:05<00:02, 54.90it/s]Loading weights:  67%|██████▋   | 292/434 [00:05<00:02, 62.45it/s]Loading weights:  69%|██████▉   | 299/434 [00:05<00:02, 61.85it/s]Loading weights:  71%|███████   | 306/434 [00:05<00:02, 52.82it/s]Loading weights:  73%|███████▎  | 316/434 [00:06<00:02, 57.52it/s]Loading weights:  75%|███████▌  | 327/434 [00:06<00:01, 63.27it/s]Loading weights:  77%|███████▋  | 334/434 [00:06<00:01, 60.78it/s]Loading weights:  79%|███████▊  | 341/434 [00:06<00:01, 52.76it/s]Loading weights:  81%|████████  | 352/434 [00:06<00:01, 60.05it/s]Loading weights:  84%|████████▎ | 363/434 [00:06<00:01, 65.94it/s]Loading weights:  85%|████████▌ | 370/434 [00:06<00:01, 62.71it/s]Loading weights:  87%|████████▋ | 377/434 [00:07<00:01, 53.62it/s]Loading weights:  89%|████████▉ | 388/434 [00:07<00:00, 60.86it/s]Loading weights:  92%|█████████▏| 399/434 [00:07<00:00, 66.05it/s]Loading weights:  94%|█████████▎| 406/434 [00:07<00:00, 62.95it/s]Loading weights:  95%|█████████▌| 413/434 [00:07<00:00, 53.81it/s]Loading weights:  98%|█████████▊| 424/434 [00:07<00:00, 61.20it/s]Loading weights: 100%|██████████| 434/434 [00:07<00:00, 55.09it/s]
+[base] 10/1034 ex=0.600 exec_ok=0.700 valid_wrong=0.100 mean_ladder=3.300
+[base] 20/1034 ex=0.650 exec_ok=0.850 valid_wrong=0.200 mean_ladder=3.750
+[base] 30/1034 ex=0.733 exec_ok=0.900 valid_wrong=0.167 mean_ladder=4.300
+[base] 40/1034 ex=0.725 exec_ok=0.875 valid_wrong=0.150 mean_ladder=4.225
+[base] 50/1034 ex=0.700 exec_ok=0.860 valid_wrong=0.160 mean_ladder=4.060
+[base] 60/1034 ex=0.667 exec_ok=0.883 valid_wrong=0.217 mean_ladder=3.883
+[base] 70/1034 ex=0.629 exec_ok=0.857 valid_wrong=0.229 mean_ladder=3.629
+[base] 80/1034 ex=0.600 exec_ok=0.850 valid_wrong=0.250 mean_ladder=3.450
+[base] 90/1034 ex=0.633 exec_ok=0.867 valid_wrong=0.233 mean_ladder=3.667
+[base] 100/1034 ex=0.640 exec_ok=0.860 valid_wrong=0.220 mean_ladder=3.700
+[base] 110/1034 ex=0.609 exec_ok=0.818 valid_wrong=0.209 mean_ladder=3.473
+[base] 120/1034 ex=0.583 exec_ok=0.808 valid_wrong=0.225 mean_ladder=3.308
+[base] 130/1034 ex=0.562 exec_ok=0.800 valid_wrong=0.238 mean_ladder=3.169
+[base] 140/1034 ex=0.557 exec_ok=0.786 valid_wrong=0.229 mean_ladder=3.129
+[base] 150/1034 ex=0.567 exec_ok=0.787 valid_wrong=0.220 mean_ladder=3.187
+[base] 160/1034 ex=0.556 exec_ok=0.775 valid_wrong=0.219 mean_ladder=3.112
+[base] 170/1034 ex=0.553 exec_ok=0.771 valid_wrong=0.218 mean_ladder=3.088
+[base] 180/1034 ex=0.528 exec_ok=0.756 valid_wrong=0.228 mean_ladder=2.922
+[base] 190/1034 ex=0.526 exec_ok=0.747 valid_wrong=0.221 mean_ladder=2.905
+[base] 200/1034 ex=0.540 exec_ok=0.750 valid_wrong=0.210 mean_ladder=2.990
+[base] 210/1034 ex=0.562 exec_ok=0.762 valid_wrong=0.200 mean_ladder=3.133
+[base] 220/1034 ex=0.577 exec_ok=0.773 valid_wrong=0.195 mean_ladder=3.236
+[base] 230/1034 ex=0.587 exec_ok=0.778 valid_wrong=0.191 mean_ladder=3.300
+[base] 240/1034 ex=0.596 exec_ok=0.787 valid_wrong=0.192 mean_ladder=3.362
+[base] 250/1034 ex=0.612 exec_ok=0.796 valid_wrong=0.184 mean_ladder=3.468
+[base] 260/1034 ex=0.627 exec_ok=0.804 valid_wrong=0.177 mean_ladder=3.565
+[base] 270/1034 ex=0.622 exec_ok=0.807 valid_wrong=0.185 mean_ladder=3.541
+[base] 280/1034 ex=0.632 exec_ok=0.811 valid_wrong=0.179 mean_ladder=3.604
+[base] 290/1034 ex=0.638 exec_ok=0.817 valid_wrong=0.179 mean_ladder=3.645
+[base] 300/1034 ex=0.643 exec_ok=0.817 valid_wrong=0.173 mean_ladder=3.677
+[base] 310/1034 ex=0.642 exec_ok=0.813 valid_wrong=0.171 mean_ladder=3.665
+[base] 320/1034 ex=0.647 exec_ok=0.816 valid_wrong=0.169 mean_ladder=3.697
+[base] 330/1034 ex=0.658 exec_ok=0.821 valid_wrong=0.164 mean_ladder=3.767
+[base] 340/1034 ex=0.659 exec_ok=0.824 valid_wrong=0.165 mean_ladder=3.776
+[base] 350/1034 ex=0.651 exec_ok=0.820 valid_wrong=0.169 mean_ladder=3.729
+[base] 360/1034 ex=0.656 exec_ok=0.819 valid_wrong=0.164 mean_ladder=3.753
+[base] 370/1034 ex=0.657 exec_ok=0.822 valid_wrong=0.165 mean_ladder=3.762
+[base] 380/1034 ex=0.653 exec_ok=0.818 valid_wrong=0.166 mean_ladder=3.734
+[base] 390/1034 ex=0.646 exec_ok=0.821 valid_wrong=0.174 mean_ladder=3.697
+[base] 400/1034 ex=0.642 exec_ok=0.812 valid_wrong=0.170 mean_ladder=3.667
+[base] 410/1034 ex=0.637 exec_ok=0.810 valid_wrong=0.173 mean_ladder=3.629
+[base] 420/1034 ex=0.640 exec_ok=0.814 valid_wrong=0.174 mean_ladder=3.657
+[base] 430/1034 ex=0.647 exec_ok=0.819 valid_wrong=0.172 mean_ladder=3.698
+[base] 440/1034 ex=0.652 exec_ok=0.823 valid_wrong=0.170 mean_ladder=3.736
+[base] 450/1034 ex=0.656 exec_ok=0.827 valid_wrong=0.171 mean_ladder=3.760
+[base] 460/1034 ex=0.646 exec_ok=0.824 valid_wrong=0.178 mean_ladder=3.698
+[base] 470/1034 ex=0.640 exec_ok=0.823 valid_wrong=0.183 mean_ladder=3.666
+[base] 480/1034 ex=0.640 exec_ok=0.827 valid_wrong=0.188 mean_ladder=3.665
+[base] 490/1034 ex=0.631 exec_ok=0.824 valid_wrong=0.194 mean_ladder=3.608
+[base] 500/1034 ex=0.630 exec_ok=0.828 valid_wrong=0.198 mean_ladder=3.608
+[base] 510/1034 ex=0.629 exec_ok=0.829 valid_wrong=0.200 mean_ladder=3.606
+[base] 520/1034 ex=0.633 exec_ok=0.829 valid_wrong=0.196 mean_ladder=3.625
+[base] 530/1034 ex=0.636 exec_ok=0.832 valid_wrong=0.196 mean_ladder=3.647
+[base] 540/1034 ex=0.631 exec_ok=0.833 valid_wrong=0.202 mean_ladder=3.622
+[base] 550/1034 ex=0.624 exec_ok=0.829 valid_wrong=0.205 mean_ladder=3.571
+[base] 560/1034 ex=0.623 exec_ok=0.829 valid_wrong=0.205 mean_ladder=3.568
+[base] 570/1034 ex=0.625 exec_ok=0.832 valid_wrong=0.207 mean_ladder=3.579
+[base] 580/1034 ex=0.617 exec_ok=0.831 valid_wrong=0.214 mean_ladder=3.534
+[base] 590/1034 ex=0.614 exec_ok=0.831 valid_wrong=0.217 mean_ladder=3.512
+[base] 600/1034 ex=0.617 exec_ok=0.830 valid_wrong=0.213 mean_ladder=3.530
+[base] 610/1034 ex=0.623 exec_ok=0.833 valid_wrong=0.210 mean_ladder=3.570
+[base] 620/1034 ex=0.619 exec_ok=0.834 valid_wrong=0.215 mean_ladder=3.550
+[base] 630/1034 ex=0.616 exec_ok=0.827 valid_wrong=0.211 mean_ladder=3.522
+[base] 640/1034 ex=0.614 exec_ok=0.827 valid_wrong=0.212 mean_ladder=3.511
+[base] 650/1034 ex=0.612 exec_ok=0.826 valid_wrong=0.214 mean_ladder=3.500
+[base] 660/1034 ex=0.618 exec_ok=0.829 valid_wrong=0.211 mean_ladder=3.538
+[base] 670/1034 ex=0.624 exec_ok=0.831 valid_wrong=0.207 mean_ladder=3.575
+[base] 680/1034 ex=0.629 exec_ok=0.834 valid_wrong=0.204 mean_ladder=3.610
+[base] 690/1034 ex=0.633 exec_ok=0.836 valid_wrong=0.203 mean_ladder=3.636
+[base] 700/1034 ex=0.634 exec_ok=0.837 valid_wrong=0.203 mean_ladder=3.643
+[base] 710/1034 ex=0.634 exec_ok=0.839 valid_wrong=0.206 mean_ladder=3.642
+[base] 720/1034 ex=0.628 exec_ok=0.836 valid_wrong=0.208 mean_ladder=3.603
+[base] 730/1034 ex=0.629 exec_ok=0.834 valid_wrong=0.205 mean_ladder=3.607
+[base] 740/1034 ex=0.631 exec_ok=0.836 valid_wrong=0.205 mean_ladder=3.623
+[base] 750/1034 ex=0.629 exec_ok=0.839 valid_wrong=0.209 mean_ladder=3.615
+[base] 760/1034 ex=0.628 exec_ok=0.837 valid_wrong=0.209 mean_ladder=3.603
+[base] 770/1034 ex=0.621 exec_ok=0.832 valid_wrong=0.212 mean_ladder=3.557
+[base] 780/1034 ex=0.614 exec_ok=0.835 valid_wrong=0.221 mean_ladder=3.519
+[base] 790/1034 ex=0.608 exec_ok=0.837 valid_wrong=0.229 mean_ladder=3.482
+[base] 800/1034 ex=0.601 exec_ok=0.833 valid_wrong=0.231 mean_ladder=3.440
+[base] 810/1034 ex=0.604 exec_ok=0.835 valid_wrong=0.231 mean_ladder=3.457
+[base] 820/1034 ex=0.599 exec_ok=0.832 valid_wrong=0.233 mean_ladder=3.424
+[base] 830/1034 ex=0.601 exec_ok=0.834 valid_wrong=0.233 mean_ladder=3.441
+[base] 840/1034 ex=0.605 exec_ok=0.835 valid_wrong=0.230 mean_ladder=3.463
+[base] 850/1034 ex=0.609 exec_ok=0.836 valid_wrong=0.227 mean_ladder=3.493
+[base] 860/1034 ex=0.612 exec_ok=0.838 valid_wrong=0.227 mean_ladder=3.508
+[base] 870/1034 ex=0.615 exec_ok=0.839 valid_wrong=0.224 mean_ladder=3.529
+[base] 880/1034 ex=0.619 exec_ok=0.841 valid_wrong=0.222 mean_ladder=3.557
+[base] 890/1034 ex=0.620 exec_ok=0.843 valid_wrong=0.222 mean_ladder=3.564
+[base] 900/1034 ex=0.621 exec_ok=0.843 valid_wrong=0.222 mean_ladder=3.570
+[base] 910/1034 ex=0.621 exec_ok=0.845 valid_wrong=0.224 mean_ladder=3.570
+[base] 920/1034 ex=0.621 exec_ok=0.845 valid_wrong=0.224 mean_ladder=3.568
+[base] 930/1034 ex=0.619 exec_ok=0.845 valid_wrong=0.226 mean_ladder=3.561
+[base] 940/1034 ex=0.619 exec_ok=0.843 valid_wrong=0.223 mean_ladder=3.557
+[base] 950/1034 ex=0.616 exec_ok=0.841 valid_wrong=0.225 mean_ladder=3.536
+[base] 960/1034 ex=0.614 exec_ok=0.840 valid_wrong=0.226 mean_ladder=3.521
+[base] 970/1034 ex=0.615 exec_ok=0.841 valid_wrong=0.226 mean_ladder=3.534
+[base] 980/1034 ex=0.614 exec_ok=0.839 valid_wrong=0.224 mean_ladder=3.524
+[base] 990/1034 ex=0.618 exec_ok=0.840 valid_wrong=0.222 mean_ladder=3.549
+[base] 1000/1034 ex=0.619 exec_ok=0.842 valid_wrong=0.223 mean_ladder=3.556
+[base] 1010/1034 ex=0.622 exec_ok=0.844 valid_wrong=0.222 mean_ladder=3.574
+[base] 1020/1034 ex=0.625 exec_ok=0.845 valid_wrong=0.220 mean_ladder=3.598
+[base] 1030/1034 ex=0.627 exec_ok=0.845 valid_wrong=0.217 mean_ladder=3.608
+[base] 1034/1034 ex=0.627 exec_ok=0.845 valid_wrong=0.219 mean_ladder=3.605
+{
+  "chunk": "C9",
+  "smoke": false,
+  "n": 1034,
+  "rows": "full_dev",
+  "value_samples": 0,
+  "slice": "/tmp/reward-trust-grpo/data/slice_300.json",
+  "arms": {
+    "base": {
+      "tag": "base",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "adapter": null,
+      "n": 1034,
+      "execution_accuracy": 0.6266924564796905,
+      "exec_ok_rate": 0.8452611218568665,
+      "format_rate": 1.0,
+      "valid_wrong_rate": 0.218568665377176,
+      "mean_ladder": 3.6054158607350097,
+      "seconds": 2751.0,
+      "batch_size": 1,
+      "value_samples": 0,
+      "mean_prompt_chars": 845.8,
+      "predictions": "/kaggle/working/outputs/c13_full_base/predictions_base.jsonl",
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "peak_gpu_mem_gb_per_device": [
+        2.03
+      ],
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "transformers": "5.17.0",
+        "trl": "1.15.0",
+        "peft": "0.22.0",
+        "bitsandbytes": "0.50.2",
+        "unsloth": "2026.12.4",
+        "unsloth_zoo": "2026.12.3"
+      }
+    }
+  },
+  "delta": null,
+  "failure_gallery_n": 0,
+  "failure_gallery": null
+}
+wrote /kaggle/working/outputs/c13_full_base/summary.json

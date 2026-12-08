@@ -45,6 +45,9 @@ runs/
 data/database/
 data.zip
 
+# Local-only Kaggle helpers, adapter uploads and bundles
+local/
+
 # Kaggle output bundles (adapters live under outputs/)
 c7_main_bundle.zip
 c9_eval_bundle.zip

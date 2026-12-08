@@ -1,0 +1,38 @@
+{
+  "chunk": "C7",
+  "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+  "smoke": false,
+  "max_steps": 200,
+  "optimizer_steps": 200,
+  "num_generations": 8,
+  "lora_r": 32,
+  "reward_mode": "ladder",
+  "n_train_rows": 128,
+  "n_reward_calls": 1600,
+  "n_reward_batches": 200,
+  "mean_format": 1.0,
+  "mean_execution": 1.6375,
+  "mean_result": 1.576875,
+  "mean_ladder": 4.214375,
+  "mean_binary": 0.8174999999999936,
+  "train_seconds": 3280.9,
+  "peak_gpu_mem_gb": 5.66,
+  "peak_gpu_mem_gb_per_device": [
+    5.66
+  ],
+  "gpu": "Tesla T4",
+  "train_loss": 0.03979559467533942,
+  "curves": "/kaggle/working/outputs/c7_main/curves.json",
+  "adapter": "/kaggle/working/outputs/c7_main/adapter",
+  "base_model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+  "stack": "trl",
+  "versions": {
+    "torch": "2.11.0+cu130",
+    "transformers": "5.17.0",
+    "trl": "1.15.0",
+    "peft": "0.22.0",
+    "bitsandbytes": "0.50.2",
+    "unsloth": "2026.12.3",
+    "unsloth_zoo": "2026.12.2"
+  }
+}

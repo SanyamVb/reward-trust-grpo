@@ -3,8 +3,7 @@
 Kaggle detection: ``/kaggle/working`` exists or ``KAGGLE_KERNEL_RUN_TYPE`` set.
 Spider DBs live outside the git tree (large); slice JSON stays in-repo under ``data/``.
 
-Callers: ``run.py``, ``rl/ops/*``. Glob: no prior paths.py.
-User: reorganise for Kaggle single-script commands.
+Callers: ``run.py``, ``rl/ops/*``.
 """
 
 from __future__ import annotations

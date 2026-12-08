@@ -1,0 +1,71 @@
+{
+  "eval": "retry_db_feedback",
+  "smoke": false,
+  "n": 1034,
+  "max_turns": 3,
+  "feedback": "hints_empty",
+  "value_samples": 5,
+  "slice": "/tmp/reward-trust-grpo/data/full_dev_as_slice.json",
+  "arms": {
+    "rl_unsloth": {
+      "tag": "rl_unsloth",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "adapter": "/kaggle/input/datasets/sanyamverma03/rl-unsloth-adapter",
+      "max_turns": 3,
+      "feedback": "hints_empty",
+      "value_samples": 5,
+      "n": 1034,
+      "per_turn": [
+        {
+          "turn": 1,
+          "execution_accuracy": 0.7117988394584139,
+          "attempted": 1034,
+          "retried": 150
+        },
+        {
+          "turn": 2,
+          "execution_accuracy": 0.7369439071566731,
+          "attempted": 150,
+          "retried": 41
+        },
+        {
+          "turn": 3,
+          "execution_accuracy": 0.7388781431334622,
+          "attempted": 41,
+          "retried": 0
+        }
+      ],
+      "execution_accuracy_turn1": 0.7117988394584139,
+      "execution_accuracy_final": 0.7388781431334622,
+      "gain_pp": 0.027079303675048357,
+      "n_match_turn1": 736,
+      "n_match_final": 764,
+      "erroring_after_turn1": 89,
+      "fixed_by_retry": 28,
+      "fix_rate_among_erroring": 0.3146067415730337,
+      "empty_after_turn1": 61,
+      "empty_correct_at_turn1": 39,
+      "empty_fixed": 0,
+      "empty_broken": 0,
+      "n_match_no_empty_retry": 764,
+      "execution_accuracy_no_empty_retry": 0.7388781431334622,
+      "seconds": 4576.7,
+      "predictions": "/kaggle/working/outputs/c15_full_hints_rl_values/predictions_rl_unsloth.jsonl",
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "peak_gpu_mem_gb_per_device": [
+        2.71
+      ],
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "transformers": "5.17.0",
+        "trl": "1.15.0",
+        "peft": "0.22.0",
+        "bitsandbytes": "0.50.2",
+        "unsloth": "2026.12.4",
+        "unsloth_zoo": "2026.12.3"
+      }
+    }
+  },
+  "compare": null
+}

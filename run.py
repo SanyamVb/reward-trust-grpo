@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Single entrypoint for local + Kaggle.
+"""Single entrypoint for local, Kaggle and Colab (`python run.py <cmd>`).
 
-1. Callers: Kaggle notebook / shell (`python run.py <cmd>`).
-2. Glob: no root run.py (only this new file).
-3. Orchestrates ops; Spider download + outputs JSON; no date fields required.
-4. User: reorganise for Kaggle single-script commands.
+Each subcommand calls one module under rl/ops/.
 
 Usage:
   python run.py setup --gpu

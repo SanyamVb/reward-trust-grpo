@@ -1,9 +1,6 @@
 """C3 gate: 8 hand-scored completions + advantage on [-1,-1,0,6].
 
-1. Callers: pytest discovery only (`pytest tests/test_reward.py`).
-2. Glob: no prior test_reward.py.
-3. Data: temp toy SQLite; RewardBreakdown fields only; no dates.
-4. User instruction: proceed
+Temp toy SQLite; checks RewardBreakdown fields only.
 """
 
 from __future__ import annotations

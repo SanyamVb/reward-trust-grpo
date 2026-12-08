@@ -1,10 +1,8 @@
 """C4: load model and produce one greedy SQL completion.
 
-1. Callers: run.py c4
-2. Glob: no prior c4_infer.py
-3. Reads data/slice_300.json + Spider sqlite; writes outputs/c4_*.json
-   fields: model, device, db_id, question, gold, completion, parsed_sql, ladder
-4. User: reorganise for Kaggle single-script commands
+Callers: run.py c4
+Reads data/slice_300.json + Spider sqlite; writes outputs/c4_*.json
+fields: model, device, db_id, question, gold, completion, parsed_sql, ladder
 """
 
 from __future__ import annotations

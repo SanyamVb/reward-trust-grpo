@@ -1,0 +1,306 @@
+{
+  "group_size": 4,
+  "n_completions": 120,
+  "steps": [
+    {
+      "step": 0,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.0,
+      "mean_ladder": -0.75,
+      "mean_reward": -0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 1,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.75,
+      "mean_match": 0.5,
+      "mean_ladder": 2.75,
+      "mean_reward": 2.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 2,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.75,
+      "mean_match": 0.0,
+      "mean_ladder": -0.25,
+      "mean_reward": -0.25,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 3,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 1.0,
+      "mean_match": 0.75,
+      "mean_ladder": 4.5,
+      "mean_reward": 4.5,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 4,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.0,
+      "mean_ladder": -0.75,
+      "mean_reward": -0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 5,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.75,
+      "mean_match": 0.5,
+      "mean_ladder": 2.75,
+      "mean_reward": 2.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 6,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.75,
+      "mean_match": 0.75,
+      "mean_ladder": 4.25,
+      "mean_reward": 4.25,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 7,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.5,
+      "mean_match": 0.25,
+      "mean_ladder": 1.0,
+      "mean_reward": 1.0,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 8,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.75,
+      "mean_match": 0.0,
+      "mean_ladder": -0.25,
+      "mean_reward": -0.25,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 9,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 1.0,
+      "mean_match": 1.0,
+      "mean_ladder": 6.0,
+      "mean_reward": 6.0,
+      "tied_rate": 1.0
+    },
+    {
+      "step": 10,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.0,
+      "mean_ladder": -0.75,
+      "mean_reward": -0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 11,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.25,
+      "mean_ladder": 0.75,
+      "mean_reward": 0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 12,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.0,
+      "mean_match": 0.0,
+      "mean_ladder": -1.0,
+      "mean_reward": -1.0,
+      "tied_rate": 1.0
+    },
+    {
+      "step": 13,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 1.0,
+      "mean_match": 0.75,
+      "mean_ladder": 4.5,
+      "mean_reward": 4.5,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 14,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.0,
+      "mean_match": 0.0,
+      "mean_ladder": -1.0,
+      "mean_reward": -1.0,
+      "tied_rate": 1.0
+    },
+    {
+      "step": 15,
+      "n": 4,
+      "mean_format": 0.5,
+      "mean_valid": 0.25,
+      "mean_match": 0.25,
+      "mean_ladder": 0.75,
+      "mean_reward": 0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 16,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.25,
+      "mean_ladder": 0.75,
+      "mean_reward": 0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 17,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.25,
+      "mean_ladder": 0.75,
+      "mean_reward": 0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 18,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.0,
+      "mean_match": 0.0,
+      "mean_ladder": -1.0,
+      "mean_reward": -1.0,
+      "tied_rate": 1.0
+    },
+    {
+      "step": 19,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.0,
+      "mean_match": 0.0,
+      "mean_ladder": -1.0,
+      "mean_reward": -1.0,
+      "tied_rate": 1.0
+    },
+    {
+      "step": 20,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.75,
+      "mean_match": 0.0,
+      "mean_ladder": -0.25,
+      "mean_reward": -0.25,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 21,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 1.0,
+      "mean_match": 0.5,
+      "mean_ladder": 3.0,
+      "mean_reward": 3.0,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 22,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.5,
+      "mean_match": 0.25,
+      "mean_ladder": 1.0,
+      "mean_reward": 1.0,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 23,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 1.0,
+      "mean_match": 1.0,
+      "mean_ladder": 6.0,
+      "mean_reward": 6.0,
+      "tied_rate": 1.0
+    },
+    {
+      "step": 24,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 1.0,
+      "mean_match": 0.5,
+      "mean_ladder": 3.0,
+      "mean_reward": 3.0,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 25,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.75,
+      "mean_match": 0.75,
+      "mean_ladder": 4.25,
+      "mean_reward": 4.25,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 26,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.0,
+      "mean_ladder": -0.75,
+      "mean_reward": -0.75,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 27,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.5,
+      "mean_match": 0.25,
+      "mean_ladder": 1.0,
+      "mean_reward": 1.0,
+      "tied_rate": 0.0
+    },
+    {
+      "step": 28,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 1.0,
+      "mean_match": 1.0,
+      "mean_ladder": 6.0,
+      "mean_reward": 6.0,
+      "tied_rate": 1.0
+    },
+    {
+      "step": 29,
+      "n": 4,
+      "mean_format": 1.0,
+      "mean_valid": 0.25,
+      "mean_match": 0.25,
+      "mean_ladder": 0.75,
+      "mean_reward": 0.75,
+      "tied_rate": 0.0
+    }
+  ]
+}

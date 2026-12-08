@@ -1,8 +1,6 @@
 """C2 gate: timeout, DROP TABLE, multi-statement, ORDER BY order rule.
 
-Callers: pytest discovery (`pytest tests/test_sql_exec.py`).
-No existing duplicate (Glob 0). Temp SQLite fixture only; no production data.
-User instruction: proceed
+Temp SQLite fixture only; no production data.
 """
 
 from __future__ import annotations

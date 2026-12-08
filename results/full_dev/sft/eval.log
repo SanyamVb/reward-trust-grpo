@@ -1,0 +1,155 @@
+
+=== attempt 1 20:43:39 CUDA_VISIBLE_DEVICES=0
++ /usr/bin/python3 run.py eval --main --full-dev --name c13_full_sft_matched --skip-base --tag sft_matched --adapter /kaggle/input/datasets/sanyamverma03/sft-matched-adapter
+Loading Qwen/Qwen2.5-Coder-3B-Instruct on cuda + adapter /kaggle/input/datasets/sanyamverma03/sft-matched-adapter
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/434 [00:00<?, ?it/s]Loading weights:   0%|          | 1/434 [00:00<05:10,  1.39it/s]Loading weights:   1%|          | 3/434 [00:00<01:39,  4.32it/s]Loading weights:   1%|          | 5/434 [00:00<01:00,  7.12it/s]Loading weights:   4%|▎         | 16/434 [00:01<00:15, 27.63it/s]Loading weights:   6%|▌         | 27/434 [00:01<00:09, 44.86it/s]Loading weights:   8%|▊         | 34/434 [00:01<00:08, 49.95it/s]Loading weights:   9%|▉         | 41/434 [00:01<00:08, 48.16it/s]Loading weights:  12%|█▏        | 52/434 [00:01<00:06, 61.20it/s]Loading weights:  15%|█▍        | 63/434 [00:01<00:05, 70.97it/s]Loading weights:  16%|█▋        | 71/434 [00:01<00:05, 71.52it/s]Loading weights:  18%|█▊        | 79/434 [00:01<00:05, 63.05it/s]Loading weights:  20%|██        | 88/434 [00:02<00:05, 64.08it/s]Loading weights:  23%|██▎       | 99/434 [00:02<00:04, 70.51it/s]Loading weights:  25%|██▍       | 107/434 [00:02<00:04, 68.30it/s]Loading weights:  26%|██▋       | 115/434 [00:02<00:05, 60.90it/s]Loading weights:  29%|██▊       | 124/434 [00:02<00:04, 63.56it/s]Loading weights:  31%|███       | 135/434 [00:02<00:04, 69.74it/s]Loading weights:  33%|███▎      | 143/434 [00:02<00:04, 67.67it/s]Loading weights:  35%|███▍      | 150/434 [00:03<00:04, 58.31it/s]Loading weights:  37%|███▋      | 160/434 [00:03<00:04, 63.63it/s]Loading weights:  39%|███▉      | 171/434 [00:03<00:03, 69.78it/s]Loading weights:  41%|████      | 179/434 [00:03<00:03, 67.94it/s]Loading weights:  43%|████▎     | 186/434 [00:03<00:04, 58.95it/s]Loading weights:  45%|████▌     | 196/434 [00:03<00:03, 64.40it/s]Loading weights:  48%|████▊     | 207/434 [00:03<00:03, 70.52it/s]Loading weights:  50%|████▉     | 215/434 [00:03<00:03, 68.40it/s]Loading weights:  51%|█████     | 222/434 [00:04<00:03, 61.85it/s]Loading weights:  53%|█████▎    | 232/434 [00:04<00:02, 69.04it/s]Loading weights:  56%|█████▌    | 243/434 [00:04<00:02, 76.85it/s]Loading weights:  58%|█████▊    | 251/434 [00:04<00:02, 75.50it/s]Loading weights:  60%|█████▉    | 259/434 [00:04<00:02, 68.36it/s]Loading weights:  62%|██████▏   | 268/434 [00:04<00:02, 71.69it/s]Loading weights:  64%|██████▍   | 279/434 [00:04<00:01, 78.88it/s]Loading weights:  66%|██████▋   | 288/434 [00:04<00:01, 79.88it/s]Loading weights:  68%|██████▊   | 297/434 [00:05<00:01, 72.34it/s]Loading weights:  70%|███████   | 305/434 [00:05<00:01, 65.20it/s]Loading weights:  73%|███████▎  | 316/434 [00:05<00:01, 73.50it/s]Loading weights:  75%|███████▌  | 327/434 [00:05<00:01, 79.77it/s]Loading weights:  77%|███████▋  | 336/434 [00:05<00:01, 80.30it/s]Loading weights:  79%|███████▉  | 345/434 [00:05<00:01, 72.51it/s]Loading weights:  81%|████████▏ | 353/434 [00:05<00:01, 65.60it/s]Loading weights:  84%|████████▍ | 364/434 [00:06<00:00, 74.09it/s]Loading weights:  86%|████████▋ | 375/434 [00:06<00:00, 80.42it/s]Loading weights:  88%|████████▊ | 384/434 [00:06<00:00, 80.35it/s]Loading weights:  91%|█████████ | 393/434 [00:06<00:00, 72.36it/s]Loading weights:  92%|█████████▏| 401/434 [00:06<00:00, 65.58it/s]Loading weights:  95%|█████████▍| 412/434 [00:06<00:00, 74.09it/s]Loading weights:  97%|█████████▋| 423/434 [00:06<00:00, 80.45it/s]Loading weights: 100%|█████████▉| 432/434 [00:06<00:00, 80.68it/s]Loading weights: 100%|██████████| 434/434 [00:06<00:00, 63.06it/s]
+[sft_matched] 10/1034 ex=0.600 exec_ok=0.900 valid_wrong=0.300 mean_ladder=3.500
+[sft_matched] 20/1034 ex=0.750 exec_ok=0.950 valid_wrong=0.200 mean_ladder=4.450
+[sft_matched] 30/1034 ex=0.833 exec_ok=0.967 valid_wrong=0.133 mean_ladder=4.967
+[sft_matched] 40/1034 ex=0.750 exec_ok=0.850 valid_wrong=0.100 mean_ladder=4.350
+[sft_matched] 50/1034 ex=0.680 exec_ok=0.800 valid_wrong=0.120 mean_ladder=3.880
+[sft_matched] 60/1034 ex=0.667 exec_ok=0.817 valid_wrong=0.150 mean_ladder=3.817
+[sft_matched] 70/1034 ex=0.600 exec_ok=0.814 valid_wrong=0.214 mean_ladder=3.414
+[sft_matched] 80/1034 ex=0.575 exec_ok=0.775 valid_wrong=0.200 mean_ladder=3.225
+[sft_matched] 90/1034 ex=0.589 exec_ok=0.778 valid_wrong=0.189 mean_ladder=3.311
+[sft_matched] 100/1034 ex=0.580 exec_ok=0.780 valid_wrong=0.200 mean_ladder=3.260
+[sft_matched] 110/1034 ex=0.555 exec_ok=0.782 valid_wrong=0.227 mean_ladder=3.109
+[sft_matched] 120/1034 ex=0.533 exec_ok=0.792 valid_wrong=0.258 mean_ladder=2.992
+[sft_matched] 130/1034 ex=0.531 exec_ok=0.792 valid_wrong=0.262 mean_ladder=2.977
+[sft_matched] 140/1034 ex=0.521 exec_ok=0.786 valid_wrong=0.264 mean_ladder=2.914
+[sft_matched] 150/1034 ex=0.547 exec_ok=0.800 valid_wrong=0.253 mean_ladder=3.080
+[sft_matched] 160/1034 ex=0.537 exec_ok=0.787 valid_wrong=0.250 mean_ladder=3.013
+[sft_matched] 170/1034 ex=0.541 exec_ok=0.782 valid_wrong=0.241 mean_ladder=3.029
+[sft_matched] 180/1034 ex=0.517 exec_ok=0.772 valid_wrong=0.256 mean_ladder=2.872
+[sft_matched] 190/1034 ex=0.526 exec_ok=0.779 valid_wrong=0.253 mean_ladder=2.937
+[sft_matched] 200/1034 ex=0.545 exec_ok=0.785 valid_wrong=0.240 mean_ladder=3.055
+[sft_matched] 210/1034 ex=0.567 exec_ok=0.795 valid_wrong=0.229 mean_ladder=3.195
+[sft_matched] 220/1034 ex=0.582 exec_ok=0.805 valid_wrong=0.223 mean_ladder=3.295
+[sft_matched] 230/1034 ex=0.574 exec_ok=0.809 valid_wrong=0.235 mean_ladder=3.252
+[sft_matched] 240/1034 ex=0.579 exec_ok=0.817 valid_wrong=0.237 mean_ladder=3.292
+[sft_matched] 250/1034 ex=0.588 exec_ok=0.824 valid_wrong=0.236 mean_ladder=3.352
+[sft_matched] 260/1034 ex=0.600 exec_ok=0.831 valid_wrong=0.231 mean_ladder=3.431
+[sft_matched] 270/1034 ex=0.600 exec_ok=0.837 valid_wrong=0.237 mean_ladder=3.437
+[sft_matched] 280/1034 ex=0.611 exec_ok=0.839 valid_wrong=0.229 mean_ladder=3.504
+[sft_matched] 290/1034 ex=0.617 exec_ok=0.841 valid_wrong=0.224 mean_ladder=3.545
+[sft_matched] 300/1034 ex=0.630 exec_ok=0.847 valid_wrong=0.217 mean_ladder=3.627
+[sft_matched] 310/1034 ex=0.635 exec_ok=0.845 valid_wrong=0.210 mean_ladder=3.658
+[sft_matched] 320/1034 ex=0.641 exec_ok=0.850 valid_wrong=0.209 mean_ladder=3.694
+[sft_matched] 330/1034 ex=0.652 exec_ok=0.855 valid_wrong=0.203 mean_ladder=3.764
+[sft_matched] 340/1034 ex=0.659 exec_ok=0.859 valid_wrong=0.200 mean_ladder=3.812
+[sft_matched] 350/1034 ex=0.651 exec_ok=0.857 valid_wrong=0.206 mean_ladder=3.766
+[sft_matched] 360/1034 ex=0.653 exec_ok=0.861 valid_wrong=0.208 mean_ladder=3.778
+[sft_matched] 370/1034 ex=0.649 exec_ok=0.862 valid_wrong=0.214 mean_ladder=3.754
+[sft_matched] 380/1034 ex=0.655 exec_ok=0.863 valid_wrong=0.208 mean_ladder=3.795
+[sft_matched] 390/1034 ex=0.656 exec_ok=0.867 valid_wrong=0.210 mean_ladder=3.805
+[sft_matched] 400/1034 ex=0.662 exec_ok=0.868 valid_wrong=0.205 mean_ladder=3.842
+[sft_matched] 410/1034 ex=0.659 exec_ok=0.863 valid_wrong=0.205 mean_ladder=3.815
+[sft_matched] 420/1034 ex=0.662 exec_ok=0.864 valid_wrong=0.202 mean_ladder=3.836
+[sft_matched] 430/1034 ex=0.663 exec_ok=0.865 valid_wrong=0.202 mean_ladder=3.842
+[sft_matched] 440/1034 ex=0.668 exec_ok=0.868 valid_wrong=0.200 mean_ladder=3.877
+[sft_matched] 450/1034 ex=0.664 exec_ok=0.869 valid_wrong=0.204 mean_ladder=3.856
+[sft_matched] 460/1034 ex=0.654 exec_ok=0.867 valid_wrong=0.213 mean_ladder=3.793
+[sft_matched] 470/1034 ex=0.649 exec_ok=0.864 valid_wrong=0.215 mean_ladder=3.757
+[sft_matched] 480/1034 ex=0.644 exec_ok=0.867 valid_wrong=0.223 mean_ladder=3.729
+[sft_matched] 490/1034 ex=0.641 exec_ok=0.869 valid_wrong=0.229 mean_ladder=3.714
+[sft_matched] 500/1034 ex=0.640 exec_ok=0.872 valid_wrong=0.232 mean_ladder=3.712
+[sft_matched] 510/1034 ex=0.641 exec_ok=0.871 valid_wrong=0.229 mean_ladder=3.718
+[sft_matched] 520/1034 ex=0.646 exec_ok=0.871 valid_wrong=0.225 mean_ladder=3.748
+[sft_matched] 530/1034 ex=0.649 exec_ok=0.874 valid_wrong=0.225 mean_ladder=3.768
+[sft_matched] 540/1034 ex=0.643 exec_ok=0.869 valid_wrong=0.226 mean_ladder=3.724
+[sft_matched] 550/1034 ex=0.631 exec_ok=0.860 valid_wrong=0.229 mean_ladder=3.645
+[sft_matched] 560/1034 ex=0.632 exec_ok=0.857 valid_wrong=0.225 mean_ladder=3.650
+[sft_matched] 570/1034 ex=0.637 exec_ok=0.860 valid_wrong=0.223 mean_ladder=3.681
+[sft_matched] 580/1034 ex=0.631 exec_ok=0.859 valid_wrong=0.228 mean_ladder=3.645
+[sft_matched] 590/1034 ex=0.629 exec_ok=0.856 valid_wrong=0.227 mean_ladder=3.629
+[sft_matched] 600/1034 ex=0.632 exec_ok=0.857 valid_wrong=0.225 mean_ladder=3.647
+[sft_matched] 610/1034 ex=0.636 exec_ok=0.859 valid_wrong=0.223 mean_ladder=3.675
+[sft_matched] 620/1034 ex=0.639 exec_ok=0.861 valid_wrong=0.223 mean_ladder=3.694
+[sft_matched] 630/1034 ex=0.640 exec_ok=0.862 valid_wrong=0.222 mean_ladder=3.700
+[sft_matched] 640/1034 ex=0.637 exec_ok=0.863 valid_wrong=0.225 mean_ladder=3.688
+[sft_matched] 650/1034 ex=0.640 exec_ok=0.865 valid_wrong=0.225 mean_ladder=3.705
+[sft_matched] 660/1034 ex=0.644 exec_ok=0.867 valid_wrong=0.223 mean_ladder=3.730
+[sft_matched] 670/1034 ex=0.643 exec_ok=0.864 valid_wrong=0.221 mean_ladder=3.724
+[sft_matched] 680/1034 ex=0.646 exec_ok=0.866 valid_wrong=0.221 mean_ladder=3.740
+[sft_matched] 690/1034 ex=0.649 exec_ok=0.868 valid_wrong=0.219 mean_ladder=3.764
+[sft_matched] 700/1034 ex=0.650 exec_ok=0.869 valid_wrong=0.219 mean_ladder=3.769
+[sft_matched] 710/1034 ex=0.652 exec_ok=0.869 valid_wrong=0.217 mean_ladder=3.782
+[sft_matched] 720/1034 ex=0.651 exec_ok=0.871 valid_wrong=0.219 mean_ladder=3.779
+[sft_matched] 730/1034 ex=0.651 exec_ok=0.873 valid_wrong=0.222 mean_ladder=3.777
+[sft_matched] 740/1034 ex=0.651 exec_ok=0.874 valid_wrong=0.223 mean_ladder=3.782
+[sft_matched] 750/1034 ex=0.647 exec_ok=0.876 valid_wrong=0.229 mean_ladder=3.756
+[sft_matched] 760/1034 ex=0.645 exec_ok=0.875 valid_wrong=0.230 mean_ladder=3.743
+[sft_matched] 770/1034 ex=0.640 exec_ok=0.874 valid_wrong=0.234 mean_ladder=3.716
+[sft_matched] 780/1034 ex=0.633 exec_ok=0.876 valid_wrong=0.242 mean_ladder=3.676
+[sft_matched] 790/1034 ex=0.625 exec_ok=0.873 valid_wrong=0.248 mean_ladder=3.625
+[sft_matched] 800/1034 ex=0.618 exec_ok=0.871 valid_wrong=0.254 mean_ladder=3.576
+[sft_matched] 810/1034 ex=0.622 exec_ok=0.873 valid_wrong=0.251 mean_ladder=3.606
+[sft_matched] 820/1034 ex=0.620 exec_ok=0.873 valid_wrong=0.254 mean_ladder=3.590
+[sft_matched] 830/1034 ex=0.622 exec_ok=0.875 valid_wrong=0.253 mean_ladder=3.605
+[sft_matched] 840/1034 ex=0.626 exec_ok=0.876 valid_wrong=0.250 mean_ladder=3.633
+[sft_matched] 850/1034 ex=0.631 exec_ok=0.878 valid_wrong=0.247 mean_ladder=3.661
+[sft_matched] 860/1034 ex=0.633 exec_ok=0.879 valid_wrong=0.247 mean_ladder=3.674
+[sft_matched] 870/1034 ex=0.636 exec_ok=0.880 valid_wrong=0.245 mean_ladder=3.694
+[sft_matched] 880/1034 ex=0.637 exec_ok=0.882 valid_wrong=0.244 mean_ladder=3.707
+[sft_matched] 890/1034 ex=0.639 exec_ok=0.883 valid_wrong=0.244 mean_ladder=3.719
+[sft_matched] 900/1034 ex=0.641 exec_ok=0.884 valid_wrong=0.243 mean_ladder=3.731
+[sft_matched] 910/1034 ex=0.643 exec_ok=0.886 valid_wrong=0.243 mean_ladder=3.743
+[sft_matched] 920/1034 ex=0.647 exec_ok=0.887 valid_wrong=0.240 mean_ladder=3.767
+[sft_matched] 930/1034 ex=0.646 exec_ok=0.886 valid_wrong=0.240 mean_ladder=3.763
+[sft_matched] 940/1034 ex=0.645 exec_ok=0.883 valid_wrong=0.238 mean_ladder=3.751
+[sft_matched] 950/1034 ex=0.643 exec_ok=0.881 valid_wrong=0.238 mean_ladder=3.740
+[sft_matched] 960/1034 ex=0.640 exec_ok=0.879 valid_wrong=0.240 mean_ladder=3.717
+[sft_matched] 970/1034 ex=0.639 exec_ok=0.880 valid_wrong=0.241 mean_ladder=3.715
+[sft_matched] 980/1034 ex=0.643 exec_ok=0.882 valid_wrong=0.239 mean_ladder=3.739
+[sft_matched] 990/1034 ex=0.646 exec_ok=0.883 valid_wrong=0.236 mean_ladder=3.762
+[sft_matched] 1000/1034 ex=0.646 exec_ok=0.884 valid_wrong=0.238 mean_ladder=3.760
+[sft_matched] 1010/1034 ex=0.649 exec_ok=0.885 valid_wrong=0.237 mean_ladder=3.776
+[sft_matched] 1020/1034 ex=0.652 exec_ok=0.886 valid_wrong=0.234 mean_ladder=3.798
+[sft_matched] 1030/1034 ex=0.655 exec_ok=0.887 valid_wrong=0.232 mean_ladder=3.819
+[sft_matched] 1034/1034 ex=0.655 exec_ok=0.888 valid_wrong=0.233 mean_ladder=3.816
+{
+  "chunk": "C9",
+  "smoke": false,
+  "n": 1034,
+  "rows": "full_dev",
+  "value_samples": 0,
+  "slice": "/tmp/reward-trust-grpo/data/slice_300.json",
+  "arms": {
+    "sft_matched": {
+      "tag": "sft_matched",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "adapter": "/kaggle/input/datasets/sanyamverma03/sft-matched-adapter",
+      "n": 1034,
+      "execution_accuracy": 0.6547388781431335,
+      "exec_ok_rate": 0.8878143133462283,
+      "format_rate": 1.0,
+      "valid_wrong_rate": 0.2330754352030948,
+      "mean_ladder": 3.816247582205029,
+      "seconds": 4175.0,
+      "batch_size": 1,
+      "value_samples": 0,
+      "mean_prompt_chars": 845.8,
+      "predictions": "/kaggle/working/outputs/c13_full_sft_matched/predictions_sft_matched.jsonl",
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "peak_gpu_mem_gb_per_device": [
+        2.37
+      ],
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "transformers": "5.17.0",
+        "trl": "1.15.0",
+        "peft": "0.22.0",
+        "bitsandbytes": "0.50.2",
+        "unsloth": "2026.12.4",
+        "unsloth_zoo": "2026.12.3"
+      }
+    }
+  },
+  "delta": null,
+  "failure_gallery_n": 0,
+  "failure_gallery": null
+}
+wrote /kaggle/working/outputs/c13_full_sft_matched/summary.json

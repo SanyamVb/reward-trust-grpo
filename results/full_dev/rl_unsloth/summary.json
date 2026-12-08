@@ -1,0 +1,43 @@
+{
+  "chunk": "C9",
+  "smoke": false,
+  "n": 1034,
+  "rows": "full_dev",
+  "value_samples": 0,
+  "slice": "/tmp/reward-trust-grpo/data/slice_300.json",
+  "arms": {
+    "rl_unsloth": {
+      "tag": "rl_unsloth",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "adapter": "/kaggle/input/datasets/sanyamverma03/rl-unsloth-adapter",
+      "n": 1034,
+      "execution_accuracy": 0.6914893617021277,
+      "exec_ok_rate": 0.9148936170212766,
+      "format_rate": 1.0,
+      "valid_wrong_rate": 0.22340425531914893,
+      "mean_ladder": 4.0638297872340425,
+      "seconds": 3373.9,
+      "batch_size": 1,
+      "value_samples": 0,
+      "mean_prompt_chars": 845.8,
+      "predictions": "/kaggle/working/outputs/c13_full_rl_unsloth/predictions_rl_unsloth.jsonl",
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "peak_gpu_mem_gb_per_device": [
+        2.37
+      ],
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "transformers": "5.17.0",
+        "trl": "1.15.0",
+        "peft": "0.22.0",
+        "bitsandbytes": "0.50.2",
+        "unsloth": "2026.12.4",
+        "unsloth_zoo": "2026.12.3"
+      }
+    }
+  },
+  "delta": null,
+  "failure_gallery_n": 0,
+  "failure_gallery": null
+}
