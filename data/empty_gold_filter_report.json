@@ -1,5 +1,5 @@
 {
-  "t2s_data": "/Users/sanyamv/t2s-data/data",
+  "t2s_data": "$T2S_HOME/data",
   "train_total": 8659,
   "train_spider": 7000,
   "train_others": 1659,

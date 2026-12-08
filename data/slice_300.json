@@ -1,6 +1,6 @@
 {
   "source": "Spider dev (official order in T2S_DATA/dev.json)",
-  "t2s_data": "/Users/sanyamv/t2s-data/data",
+  "t2s_data": "$T2S_HOME/data",
   "seed": 42,
   "n": 300,
   "stratification": "none (hardness labels absent in package; uniform random)",
