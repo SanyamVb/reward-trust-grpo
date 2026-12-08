@@ -1,0 +1,49 @@
+{
+  "chunk": "C13",
+  "rows": "full_dev",
+  "n": 1034,
+  "split": "2 halves by dev index (GPU0 first half, GPU1 second half)",
+  "arms": {
+    "trl_rl": {
+      "tag": "trl_rl",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "adapter": [
+        "/kaggle/input/datasets/sanyamverma03/c7-main-rerun-adapter",
+        "/kaggle/input/datasets/sanyamverma03/c7-main-rerun-adapter"
+      ],
+      "n": 1034,
+      "correct": 702,
+      "execution_accuracy": 0.6789168278529981,
+      "exec_ok_rate": 0.9090909090909091,
+      "format_rate": 1.0,
+      "valid_wrong_rate": 0.23017408123791103,
+      "mean_ladder": 3.9825918762088977,
+      "half_seconds": [
+        2270.6,
+        2494.9
+      ],
+      "half_n": [
+        517,
+        517
+      ],
+      "half_accuracy": [
+        0.6634429400386848,
+        0.6943907156673114
+      ],
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "transformers": "5.27.0",
+        "trl": "1.19.0",
+        "peft": "0.22.0",
+        "bitsandbytes": "0.50.2",
+        "unsloth": null,
+        "unsloth_zoo": null
+      },
+      "gpu": [
+        "Tesla T4",
+        "Tesla T4"
+      ],
+      "predictions": "/kaggle/working/outputs/c13_full_trl_rl/predictions_trl_rl.jsonl"
+    }
+  }
+}

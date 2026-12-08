@@ -1,5 +1,7 @@
 # Reward-Trust GRPO for Text-to-SQL
 
+**Reward-trust** asks whether a rising execution reward during training means the model got more correct, or only that it collects partial credit for SQL that runs and returns the wrong rows.
+
 Why go for RL in the first place?
 
 Supervised fine-tuning minimizes token loss against a gold SQL string. The loss falls when the model copies that string, including when a different query would have returned the same rows, and it gives no signal about whether the query runs. Reinforcement learning scores the query the model wrote, by running it. The score separates three things an evaluator can read off: whether the answer is SQL, whether that SQL runs, and whether the rows match the gold result. A correct result can come from SQL that does not match the gold text, and a query that fails is a different outcome from a query that runs and is wrong. That is why this project trains with RL.
@@ -8,9 +10,7 @@ The question the runs answer: when that reward rises on the training questions, 
 
 One model family (Qwen2.5-Coder), one dataset (Spider), one GPU (a Kaggle Tesla T4), greedy decoding. The held-out set is all of Spider dev: **1,034 questions**. None of them is in training, and train and dev share no database.
 
-On the arms scored so far, RL-Unsloth raises execution accuracy and does not lower valid-wrong. Accuracy moves from 62.7% (648/1,034) to 69.1% (715/1,034): 125 questions fixed, 58 broken, exact McNemar p = 8.1 × 10⁻⁷. Valid-wrong stays at 22.3%, against 21.9% for the base model. The extra right answers are queries that used to fail (160 → 88). Stored values on that adapter, then a retry that hands the model the SQLite error, reach **73.9%** (764/1,034). Values are the step that lowers valid-wrong, to 20.2%.
-
-RL-TRL is the same GRPO training on TRL’s loader. Its training cost is in the stack comparison below. Its accuracy on these 1,034 questions is being measured now; that row in the results table is filled when the notebook finishes, and the comparison of the two GRPO adapters on this set is updated from that file.
+Both GRPO runs raise execution accuracy, and neither lowers valid-wrong. RL-Unsloth moves accuracy from 62.7% (648/1,034) to 69.1% (715/1,034): 125 questions fixed, 58 broken, exact McNemar p = 8.1 × 10⁻⁷. RL-TRL, the same GRPO run on TRL’s loader, reaches 67.9% (702/1,034): 104 fixed, 50 broken, p = 1.6 × 10⁻⁵. The two GRPO adapters are not separated on accuracy (p = 0.15); Unsloth trained 2.4× faster in 40% less memory. Valid-wrong stays at 22–23%, against 21.9% for the base model. The extra right answers are queries that used to fail (160 → 88 and 94). Stored values on the RL-Unsloth adapter, then a retry that hands the model the SQLite error, reach **73.9%** (764/1,034). Values are the step that lowers valid-wrong, to 20.2%.
 
 A 95% interval on 1,034 questions is about ±3 points. A gap is treated as a difference only when the paired test has p < 0.05.
 
@@ -27,7 +27,7 @@ A 95% interval on 1,034 questions is about ±3 points. A gap is treated as a dif
 | Arm | What it is |
 |---|---|
 | Base | Qwen2.5-Coder-3B-Instruct, 4-bit, no adapter |
-| RL-TRL | GRPO LoRA on TRL’s loader. Same reward, questions, seed, steps and LoRA shape as RL-Unsloth. Full-dev accuracy is in progress |
+| RL-TRL | GRPO LoRA on TRL’s loader. Same reward, questions, seed, steps and LoRA shape as RL-Unsloth |
 | RL-Unsloth | The same GRPO run. Unsloth loads the model and wraps LoRA. The update is still TRL’s `GRPOTrainer`, and the reward function is the same code |
 | SFT | LoRA supervised fine-tune on the same 128 questions and the same 200 optimizer steps. Loss on the gold SQL tokens only |
 | + values | At inference, the 5 most common stored values of each text column are added under the schema. No further training |
@@ -42,7 +42,7 @@ A 95% interval on 1,034 questions is about ±3 points. A gap is treated as a dif
 | Base + values | 673 | 65.1% | 62.1–67.9 | 87.5% | 22.4% |
 | SFT | 677 | 65.5% | 62.5–68.3 | 88.8% | 23.3% |
 | Base + values + hint retry | 706 | 68.3% | 65.4–71.0 | 93.9% | 25.6% |
-| RL-TRL | | in progress | | | |
+| RL-TRL | 702 | 67.9% | 65.0–70.7 | 90.9% | 23.0% |
 | RL-Unsloth | 715 | 69.1% | 66.3–71.9 | 91.5% | 22.3% |
 | RL-Unsloth + values | 736 | 71.2% | 68.3–73.9 | 91.4% | 20.2% |
 | RL-Unsloth + values + error retry | 751 | 72.6% | 69.8–75.3 | 94.8% | 22.1% |
@@ -52,11 +52,11 @@ A 95% interval on 1,034 questions is about ±3 points. A gap is treated as a dif
 
 **Findings**
 
-1. **Held-out accuracy rose under RL-Unsloth.** Base 62.7% → 69.1% (125 fixed, 58 regressed, p = 8.1 × 10⁻⁷). Failures fell from 160 to 88. Valid-wrong stayed near 22% (21.9% → 22.3%).
+1. **Held-out accuracy rose under both GRPO runs.** Base 62.7% → RL-Unsloth 69.1% (125 fixed, 58 regressed, p = 8.1 × 10⁻⁷) and → RL-TRL 67.9% (104 fixed, 50 regressed, p = 1.6 × 10⁻⁵). Failures fell from 160 to 88 and 94. Valid-wrong stayed at 22–23% (21.9% → 22.3% and 23.0%).
 2. **About half the 3B training steps carried no signal.** 95 of 200 steps for RL-TRL and 107 of 200 for RL-Unsloth had all 8 completions on the same reward. Most of those groups were already all correct (84 and 97).
 3. **Partial credit was tested on the 0.5B model only.** LoRA rank 16, 30 steps, 4 completions. The ladder leaves fewer steps with no signal when nothing in the group is right (23% of steps tied, against 47% if the same completions are scored as binary+format). This comparison was not run at 3B; there was not time for a second 3B training.
-4. **Unsloth is the cheaper stack to train.** 22.7 min and 3.37 GB, against 54.7 min and 5.66 GB for RL-TRL, same 200 steps on one T4. Held-out accuracy for RL-TRL is the row marked in progress. The Unsloth trainer also changed the optimizer, weight decay, warmup, fp16 and the saved dtype, so a later accuracy gap is not credited to the loader alone.
-5. **SFT and RL-Unsloth are separated, on the same 128 training questions.** 65.5% against 69.1%: RL alone right on 105, SFT alone on 67, p = 0.0046. SFT against base is 115 fixed and 86 regressed, p = 0.048. SFT took 1.6 min and peaked at 8.25 GB; RL-Unsloth took 22.7 min and peaked at 3.37 GB.
+4. **Unsloth is the cheaper stack to train; the two stacks are not separated on accuracy.** 22.7 min and 3.37 GB, against 54.7 min and 5.66 GB for RL-TRL, same 200 steps on one T4. On the 1,034: RL-Unsloth 69.1%, RL-TRL 67.9%; Unsloth alone right on 41, TRL alone on 28, p = 0.15. The Unsloth trainer also changed the optimizer, weight decay, warmup, fp16 and the saved dtype, so a gap would not have been credited to the loader alone.
+5. **SFT and RL-Unsloth are separated, on the same 128 training questions.** 65.5% against 69.1%: RL alone right on 105, SFT alone on 67, p = 0.0046. SFT against base is 115 fixed and 86 regressed, p = 0.048. RL-TRL is ahead of SFT too, 90 against 65, but p = 0.054. SFT took 1.6 min and peaked at 8.25 GB; RL-Unsloth took 22.7 min and peaked at 3.37 GB.
 6. **Two steps with no further training add 4.8 points on top of RL-Unsloth.** Values: 69.1% → 71.2% (39 fixed, 18 regressed, p = 0.0075), and valid-wrong falls to 20.2%. Hint retry: → 73.9% (28 fixed, 0 regressed, p = 7.5 × 10⁻⁹).
 7. **Sending the SQLite error back helps, and a schema line helps more.** On RL + values, error retry reaches 72.6% (15 fixed, 0 regressed, p = 6.1 × 10⁻⁵) and hints reach 73.9%. Hints against plain error: 14 fixed, 1 regressed, p = 0.00098. Base + values with hints: 65.1% → 68.3% (33 fixed, 0 regressed). A query that already runs is not retried, so the loop cannot fix a valid-wrong answer, and valid-wrong rises as failures start to run.
 
@@ -99,7 +99,7 @@ Kaggle Tesla T4, 16 GB (about 15 GB usable), compute capability 7.5, so no nativ
 
 ### Libraries
 
-Recorded from the session that trained RL-Unsloth, SFT, and RL-TRL.
+Recorded from the session that trained RL-Unsloth, SFT, and RL-TRL, and that scored every arm except RL-TRL. RL-TRL was scored on the 1,034 in a later session with transformers 5.27.0 and TRL 1.19.0; the other libraries match.
 
 | Library | Version | Role |
 |---|---|---|
@@ -175,13 +175,13 @@ Each `predictions_*.jsonl` has one line per dev question with the completion, th
 | Base + values | `base_values` |
 | SFT | `sft` |
 | Base + values + hint retry | `base_values_hint_retry` |
-| RL-TRL | in progress |
+| RL-TRL | `rl_trl` |
 | RL-Unsloth | `rl_unsloth` |
 | RL-Unsloth + values | `rl_unsloth_values` |
 | RL-Unsloth + values + error retry | `rl_unsloth_values_error_retry` |
 | RL-Unsloth + values + hint retry | `rl_unsloth_values_hint_retry` |
 
-Training runs are under `results/training/`: `rl_trl`, `rl_unsloth`, `sft`, and the 0.5B ablation as `ablation_0.5b_ladder`, `ablation_0.5b_binary` and `ablation_0.5b_summary.json`. The paired tests can be rerun from the prediction files with `python run.py compare`, which needs no GPU.
+RL-TRL was scored in two halves, one per GPU, and merged in dev order; both half logs are in its folder. Training runs are under `results/training/`: `rl_trl`, `rl_unsloth`, `sft`, and the 0.5B ablation as `ablation_0.5b_ladder`, `ablation_0.5b_binary` and `ablation_0.5b_summary.json`. The paired tests can be rerun from the prediction files with `python run.py compare`, which needs no GPU.
 
 ### Run
 
@@ -322,7 +322,7 @@ Each one below is the problem, the change, what was run, and the result.
 
 **Change.** Train GRPO for 200 steps on the 128 questions, then score the adapter on all 1,034 dev questions with no sampling.
 
-**Run.** Seed 42, LoRA rank 32, 8 completions per step (1,600 scored). Two stacks, each on one T4. The held-out adapter in the table is RL-Unsloth. RL-TRL’s full-dev row is the one marked in progress.
+**Run.** Seed 42, LoRA rank 32, 8 completions per step (1,600 scored). Two stacks, each on one T4. Both adapters are scored on the 1,034.
 
 | | RL-TRL | RL-Unsloth |
 |---|---:|---:|
@@ -365,19 +365,19 @@ Each raw step is a different question’s group of 8, so the step-to-step jump i
 
 The same runs, in 50-step blocks: right rows, runs, and the share of steps with no signal. The first two rise. The third stays high because the easy questions become all-correct groups, and an all-correct group has nothing to contrast.
 
-**Result on the 1,034.** Accuracy rose with the ladder. The gain is fewer failures. Valid-wrong did not fall.
+**Result on the 1,034.** Accuracy rose with the ladder, on both stacks. The gain is fewer failures. Valid-wrong did not fall.
 
-| | Base | RL-Unsloth |
-|---|---:|---:|
-| Right of 1,034 | 648 | 715 |
-| Execution accuracy | 62.7% | 69.1% |
-| 95% interval | 59.7–65.6 | 66.3–71.9 |
-| Runs | 84.5% (874) | 91.5% (946) |
-| Fails to run | 160 | 88 |
-| Valid-wrong | 21.9% (226) | 22.3% (231) |
-| Mean ladder | 3.61 | 4.06 |
+| | Base | RL-TRL | RL-Unsloth |
+|---|---:|---:|---:|
+| Right of 1,034 | 648 | 702 | 715 |
+| Execution accuracy | 62.7% | 67.9% | 69.1% |
+| 95% interval | 59.7–65.6 | 65.0–70.7 | 66.3–71.9 |
+| Runs | 84.5% (874) | 90.9% (940) | 91.5% (946) |
+| Fails to run | 160 | 94 | 88 |
+| Valid-wrong | 21.9% (226) | 23.0% (238) | 22.3% (231) |
+| Mean ladder | 3.61 | 3.98 | 4.06 |
 
-RL-Unsloth against base: 125 fixed, 58 regressed, both right 590, both wrong 261, p = 8.1 × 10⁻⁷. One training seed, four training databases. Online reward is the 128 training questions, each seen about 1.6 times. It shows the update is moving. The table above is the generalisation.
+RL-Unsloth against base: 125 fixed, 58 regressed, both right 590, both wrong 261, p = 8.1 × 10⁻⁷. RL-TRL against base: 104 fixed, 50 regressed, both right 598, both wrong 282, p = 1.6 × 10⁻⁵. One training seed per stack, four training databases. Online reward is the 128 training questions, each seen about 1.6 times. It shows the update is moving. The table above is the generalisation.
 
 ![Held-out before and after](docs/figures/full_dev_heldout.png)
 
@@ -423,13 +423,13 @@ The two panels are two trainings. The rewards are on different scales (the ladde
 | Train time | 54.7 min | 22.7 min | **1.6 min** (94 s) |
 | Peak GPU memory | 5.66 GB | **3.37 GB** | 8.25 GB |
 | Completions generated and run in training | 1,600 | 1,600 | 0 |
-| Held-out right of 1,034 | in progress | 715 | 677 |
-| Execution accuracy | in progress | **69.1%** | 65.5% |
-| 95% interval | | 66.3–71.9 | 62.5–68.3 |
-| Fixed / regressed vs base | | 125 / 58, p = 8.1 × 10⁻⁷ | 115 / 86, p = 0.048 |
-| Runs | | 91.5% | 88.8% |
-| Valid-wrong | | 22.3% | 23.3% |
-| Mean ladder | | 4.06 | 3.82 |
+| Held-out right of 1,034 | 702 | 715 | 677 |
+| Execution accuracy | 67.9% | **69.1%** | 65.5% |
+| 95% interval | 65.0–70.7 | 66.3–71.9 | 62.5–68.3 |
+| Fixed / regressed vs base | 104 / 50, p = 1.6 × 10⁻⁵ | 125 / 58, p = 8.1 × 10⁻⁷ | 115 / 86, p = 0.048 |
+| Runs | 90.9% | 91.5% | 88.8% |
+| Valid-wrong | 23.0% | 22.3% | 23.3% |
+| Mean ladder | 3.98 | 4.06 | 3.82 |
 
 ![Training cost](docs/figures/eval_train_cost.png)
 
@@ -437,9 +437,9 @@ The two panels are two trainings. The rewards are on different scales (the ladde
 
 **Result.** On cost, Unsloth finishes the GRPO run 2.4× faster and peaks 40% lower than RL-TRL. SFT finishes in 1.6 minutes because it does not generate or execute SQL, and it peaks at 8.25 GB. That memory gap lines up with gradient checkpointing, which was on for RL and off for SFT, and has not been re-run with the flag matched.
 
-On accuracy, RL-Unsloth beats SFT: RL alone right on 105 questions, SFT alone on 67, p = 0.0046. SFT against base is p = 0.048. Neither lowers valid-wrong. SFT’s training loss went from 0.34 at step 10 to 0.014 at step 200. SFT needs the gold SQL text. RL needs the right result rows and a database. Here those rows come from running the gold SQL, so both used the same labels. 200 SFT steps match RL’s step count, so this is equal updates, not equal compute. One seed, one learning rate each.
+On accuracy, RL-Unsloth beats SFT: RL alone right on 105 questions, SFT alone on 67, p = 0.0046. RL-TRL is ahead of SFT, 90 against 65, but p = 0.054, so that pair is not separated. SFT against base is p = 0.048. Neither lowers valid-wrong. SFT’s training loss went from 0.34 at step 10 to 0.014 at step 200. SFT needs the gold SQL text. RL needs the right result rows and a database. Here those rows come from running the gold SQL, so both used the same labels. 200 SFT steps match RL’s step count, so this is equal updates, not equal compute. One seed, one learning rate each.
 
-The config written for the two GRPO stacks is the same. Unsloth’s patched trainer also used 8-bit AdamW against fused AdamW, weight decay 0.001 against 0, a warmup against none, and fp16 against off. TRL saved the adapter in bf16; Unsloth saved fp32. Distinct SQL per group was 4.83 against 4.08. The time and memory comparison stands. The accuracy comparison of the two GRPO adapters waits on the RL-TRL full-dev file.
+The config written for the two GRPO stacks is the same. Unsloth’s patched trainer also used 8-bit AdamW against fused AdamW, weight decay 0.001 against 0, a warmup against none, and fp16 against off. TRL saved the adapter in bf16; Unsloth saved fp32. Distinct SQL per group was 4.83 against 4.08. On the 1,034 the two GRPO adapters are not separated: RL-Unsloth alone right on 41, RL-TRL alone on 28, p = 0.15. They agree on 965 questions (674 both right, 291 both wrong). So the stack comparison is a cost result: accuracy within noise, Unsloth 2.4× faster and 40% lower in peak memory.
 
 ### Can stored values fix a wrong filter, with no training?
 
@@ -493,13 +493,14 @@ Retry raises valid-wrong. With hints, 66 of the 89 RL failures now run; 28 are r
 
 ![What the 1,034 answers do](docs/figures/eval_outcome_mix.png)
 
-Base, SFT and RL-Unsloth are all right on 535 questions and all wrong on 221. At least one of the eight scored arms is right on 853 questions. None of them solves the other 181. RL-TRL joins this count when its full-dev file is in.
+Base, SFT, RL-TRL and RL-Unsloth are all right on 529 questions and all wrong on 217. At least one of the nine scored arms is right on 854 questions. None of them solves the other 180.
 
 **Every pair among the scored arms.** Fixed means the second arm is right where the first was wrong.
 
 | First → second | Fixed | Regressed | Net | p |
 |---|---:|---:|---:|---:|
 | Base → RL-Unsloth | 125 | 58 | +67 | 8.1 × 10⁻⁷ |
+| Base → RL-TRL | 104 | 50 | +54 | 1.6 × 10⁻⁵ |
 | Base → SFT | 115 | 86 | +29 | 0.048 |
 | Base → Base + values | 64 | 39 | +25 | 0.018 |
 | Base → Base + values + hint retry | 91 | 33 | +58 | 1.9 × 10⁻⁷ |
@@ -507,13 +508,19 @@ Base, SFT and RL-Unsloth are all right on 535 questions and all wrong on 221. At
 | Base → RL + values + error retry | 160 | 57 | +103 | 1.7 × 10⁻¹² |
 | Base → RL + values + hint retry | 167 | 51 | +116 | 1.4 × 10⁻¹⁵ |
 | SFT → RL-Unsloth | 105 | 67 | +38 | 0.0046 |
+| SFT → RL-TRL | 90 | 65 | +25 | 0.054 |
 | SFT → RL + values | 125 | 66 | +59 | 2.4 × 10⁻⁵ |
 | SFT → RL + values + hint retry | 136 | 49 | +87 | 1.2 × 10⁻¹⁰ |
 | Base + values → SFT | 101 | 97 | +4 | 0.83 |
 | Base + values → RL-Unsloth | 112 | 70 | +42 | 0.0023 |
+| Base + values → RL-TRL | 90 | 61 | +29 | 0.022 |
+| Base + values + hint retry → RL-TRL | 75 | 79 | −4 | 0.81 |
 | Base + values → RL + values | 124 | 61 | +63 | 4.2 × 10⁻⁶ |
 | Base + values → + hint retry | 33 | 0 | +33 | 2.3 × 10⁻¹⁰ |
 | Base + values + hint retry → RL + values + hint retry | 109 | 51 | +58 | 5.3 × 10⁻⁶ |
+| RL-TRL → RL-Unsloth | 41 | 28 | +13 | 0.15 |
+| RL-TRL → RL + values | 74 | 40 | +34 | 0.0019 |
+| RL-TRL → RL + values + hint retry | 88 | 26 | +62 | 4.6 × 10⁻⁹ |
 | RL-Unsloth → RL + values | 39 | 18 | +21 | 0.0075 |
 | RL-Unsloth → RL + values + error retry | 50 | 14 | +36 | 7.1 × 10⁻⁶ |
 | RL-Unsloth → RL + values + hint retry | 60 | 11 | +49 | 2.6 × 10⁻⁹ |
@@ -544,7 +551,7 @@ The work was split into specs, and each spec into numbered tasks, C1 to C15. Som
 |---|---|
 | `run.py c4`, `rl/ops/c4_infer.py` | C4: load the model and produce one completion |
 | `run.py c5`, `rl/ops/c5_grpo.py` | C5: one GRPO step; the same module runs every GRPO training |
-| `outputs/c7_main`, `c7_main_rerun` | C7: the 3B GRPO run on TRL’s loader (RL-TRL) |
+| `outputs/c7_main` | C7: the 3B GRPO run on TRL’s loader (RL-TRL). The reported adapter is a re-run of it, kept as `c7_main_rerun` |
 | `c8_*` | C8: the 0.5B ladder against binary+format ablation |
 | `rl/ops/c9_eval.py`, `outputs/c9_eval` | C9: held-out eval |
 | `c10_unsloth_*` | C10: the same GRPO run on Unsloth’s loader (RL-Unsloth) |
