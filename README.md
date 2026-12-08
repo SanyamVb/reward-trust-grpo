@@ -521,6 +521,21 @@ Base, SFT and RL-Unsloth are all right on 535 questions and all wrong on 221. At
 | RL + values → + hint retry | 28 | 0 | +28 | 7.5 × 10⁻⁹ |
 | + error retry → + hint retry | 14 | 1 | +13 | 0.00098 |
 
+## What I would try next
+
+**SFT on all of Spider train, then GRPO.** The SFT and RL runs here are alternatives on the same 128 questions and 200 steps, so the comparison isolates the target: gold SQL tokens against the execution reward. SFT first and RL second answers a different question, whether RL still adds accuracy on top of a supervised model.
+
+Running SFT on the same 128 questions first would not help. The 3B model already writes SQL that runs on 84.5% of dev questions, so there is no format problem for SFT to fix. The GRPO runs were short of signal the other way: on about half the steps (95 of 200 for RL-TRL, 107 for RL-Unsloth) all 8 completions got the same reward, mostly all correct. SFT on those questions would make the 8 samples agree more often and leave even fewer steps that update anything.
+
+The version worth running:
+
+1. SFT on every usable Spider train question (`run.py train --mode sft-alltrain --main`).
+2. Sample 8 completions per training question from that model and keep the questions it gets right on some samples and wrong on others, for example 2 to 6 of 8. A question it always solves, or never solves, gives GRPO no advantage to learn from.
+3. Run GRPO on those questions, starting from the SFT adapter, with the same ladder, group size and LoRA shape.
+4. Score it on the 1,034 dev questions against SFT-alltrain alone and against RL-Unsloth.
+
+GRPO in this repo starts from the base model and cannot yet load an SFT adapter as its starting point, so step 3 needs a small change in `rl/ops/c5_grpo.py`. On one T4 the GRPO stage should cost about what RL-Unsloth did (23 minutes for 200 steps), plus the all-train SFT run and the sampling pass.
+
 ## Names in the code
 
 The work was split into specs, and each spec into numbered tasks, C1 to C15. Some file and folder names keep the task number:
