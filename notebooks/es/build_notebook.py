@@ -170,7 +170,8 @@ One session (Kaggle stops a GPU session at 12 h):
    Every 10 iterations: 200 validation questions (Spider train, databases outside the 128) and the 128 training
    questions; the best-on-validation weights are kept in /kaggle/temp.
 3. **Final**: the trained weights on all 1,034 (`predictions_es.jsonl`), plus the best-on-validation weights
-   (`predictions_es_best.jsonl`) when they differ. Then `run.py compare` against base fp16, RL-Unsloth, RL-TRL, SFT.
+   (`predictions_es_best.jsonl`) when they differ, plus ES at the iterations whose GPU-time (seconds x 2 GPUs)
+   matches each RL run's training time (`predictions_es_at_rl_unsloth_time.jsonl`, `..._rl_trl_time`). Then `run.py compare` against base fp16, RL-Unsloth, RL-TRL, SFT.
 
 `es_log.jsonl` is the checkpoint: base weights + its updates rebuild the model. To resume in a new session, attach
 the previous version's output as a dataset and set `RESUME_FROM` in cell 5.
@@ -181,7 +182,7 @@ Results: `/kaggle/working/es_main_results.zip`. Each phase prints `ES_<PHASE>_RE
 # 5. Run settings (baked in by build_notebook.py from ES_* env vars). The training budget is what is left
 # of the 12 h session minus a reserve for the final eval.
 SESSION_HOURS = 11.5          # stop everything before Kaggle's 12 h limit
-FINAL_RESERVE_HOURS = 0.9     # final dev eval (x2) + compare + zip
+FINAL_RESERVE_HOURS = 1.4     # final dev evals (up to 4 arms) + compare + zip
 POPULATION, SIGMA = {POPULATION}, {SIGMA}  # alpha defaults to sigma / 2
 GPU_MEM = {GPU_MEM}
 EAGER = {EAGER}
@@ -228,6 +229,8 @@ R = f"{ROOT}/results/full_dev"
 arms = [("base_fp16", f"{OUT}/es_main/predictions_base_fp16.jsonl"),
         ("es", f"{OUT}/es_main/predictions_es.jsonl"),
         ("es_best", f"{OUT}/es_main/predictions_es_best.jsonl"),
+        ("es_at_rl_unsloth_time", f"{OUT}/es_main/predictions_es_at_rl_unsloth_time.jsonl"),
+        ("es_at_rl_trl_time", f"{OUT}/es_main/predictions_es_at_rl_trl_time.jsonl"),
         ("base_4bit", f"{R}/base/predictions_base.jsonl"),
         ("rl_unsloth", f"{R}/rl_unsloth/predictions_rl_unsloth.jsonl"),
         ("rl_trl", f"{R}/rl_trl/predictions_trl_rl.jsonl"),

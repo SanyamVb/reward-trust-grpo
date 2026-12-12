@@ -209,7 +209,7 @@ class ESRun:
         self.best_path = cfg.best_path or str(scratch / f"{name}_best.pt")
         self.final_path = scratch / f"{name}_final.pt"
         self.scratch = scratch
-        self._replayed = False
+        self._at: int | None = -1  # iteration the engine weights reflect; None once other weights are loaded
         self._last_val: int | None = None
         # Fork the scoring pool before CUDA or tokenizer threads exist in this process.
         self.scorer = Scorer(float(g.get("pred_timeout_s", 2.0)), float(g.get("gold_timeout_s", 10.0)),
@@ -293,18 +293,25 @@ class ESRun:
         _say(f"loaded trained weights after iteration {side['iteration']} (checksum ok)")
         return True
 
-    def replay(self) -> int:
-        """Rebuild the trained weights from es_log.jsonl. Returns the next iteration."""
-        if not self._replayed and not self._load_final():
-            ups = load_updates(self.log)
+    def replay(self, upto: int | None = None) -> int:
+        """Bring the weights to their state after iteration `upto` (default: the last logged one) by
+        replaying es_log.jsonl forward from where they are. Returns the next iteration to train."""
+        last = last_iteration(self.log)
+        target = last if upto is None else upto
+        if self._at != target and target == last and self._load_final():
+            self._at = last
+        if self._at != target:
+            if self._at is None or self._at > target:
+                raise RuntimeError(f"cannot replay to iteration {target} from {self._at}")
+            ups = [u for u in load_updates(self.log) if self._at < u["iteration"] <= target]
             if ups:
-                _say(f"replaying {len(ups)} logged updates")
+                _say(f"replaying {len(ups)} logged updates (iterations {self._at + 1}..{target})")
                 t = time.time()
                 for rec in ups:
                     self.engines().update(rec["seeds"], rec["coeffs"], rec["alpha"])
                 _say(f"replay done in {time.time() - t:.0f}s, checksums {self.engines().checksums()}")
-            self._replayed = True
-        return last_iteration(self.log) + 1
+            self._at = target
+        return last + 1
 
     def val_records(self) -> list[dict]:
         if not self.log.is_file():
@@ -426,6 +433,7 @@ class ESRun:
             tu = time.time()
             if applied:
                 self.engines().update(seeds, coeffs, cfg.lr)
+            self._at = it
             secs = time.time() - ti
             per_iter.append(secs)
             accs = [s["accuracy"] for s in sums]
@@ -458,8 +466,37 @@ class ESRun:
         _say(f"train stopped ({stop}) after iteration {last}")
         return {"stop": stop, "last_iteration": last}
 
+    def matched_iterations(self) -> list[tuple[str, int, float]]:
+        """(tag, iteration, rl_seconds) for each RL run: the last ES iteration whose GPU-time
+        (training seconds x engines) fits inside that run's training time on one GPU."""
+        ups = [json.loads(line) for line in self.log.read_text().splitlines() if line.strip()]
+        ups = [r for r in ups if r.get("kind") == "update"]
+        out = []
+        for arm in ("rl_unsloth", "rl_trl"):
+            meta = self.paths.repo / "results" / "training" / arm / "metadata.json"
+            if not meta.is_file():
+                continue
+            rl_secs = float(json.loads(meta.read_text())["train_seconds"])
+            gpu_secs, it = 0.0, None
+            for r in sorted(ups, key=lambda r: r["iteration"]):
+                gpu_secs += r["seconds"] * len(self.cfg.gpus)
+                if gpu_secs > rl_secs:
+                    break
+                it = r["iteration"]
+            if it is None:
+                _say(f"no ES iteration fits in {arm}'s {rl_secs / 60:.0f} GPU-minutes; skipping its matched arm")
+            elif it < ups[-1]["iteration"]:
+                out.append((f"es_at_{arm}_time", it, rl_secs))
+        return out
+
     def phase_final(self) -> None:
         self.set_status(phase="final", state="running")
+        matched = {}
+        for tag, it, rl_secs in self.matched_iterations():
+            _say(f"{tag}: weights after iteration {it} (GPU-time inside {rl_secs / 60:.1f} min)")
+            self.replay(upto=it)
+            self.eval_arm(tag)
+            matched[tag] = {"iteration": it, "rl_train_seconds": rl_secs}
         self.replay()
         self.eval_arm("es")
         _, best_it = self.best_val()
@@ -467,7 +504,9 @@ class ESRun:
         if best_it is not None and 0 <= best_it != last and Path(self.best_path).is_file():
             _say(f"loading best-on-validation weights from iteration {best_it}")
             self.engines().load(self.best_path)
+            self._at = None
             self.eval_arm("es_best")
+        self.set_status(matched=matched)
         self.write_metadata()
         self.set_status(phase="final", state="done")
 
