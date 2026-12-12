@@ -1,12 +1,12 @@
-"""Builds the two ES batch notebooks: es-smoke.ipynb (checks + timing) and es-main.ipynb (the run).
+"""Builds the ES batch notebooks: smoke, main, and a standalone base-fp16 eval.
 
-Both clone the repo at the es-vs-rl branch, install vLLM next to the repo's CPU
+All clone the repo at the es-vs-rl branch, install vLLM next to the repo's CPU
 requirements (no TRL / bitsandbytes / Unsloth), download Spider, and call
 `python run.py es`. Progress goes to stdout with an `[es <UTC time>]` prefix and to
 /kaggle/working/outputs/<name>/status.json.
 
 Run: python notebooks/es/build_notebook.py   (also copies each notebook next to its
-kernel-metadata.json under local/kaggle/es_smoke and local/kaggle/es_main when those exist)
+kernel-metadata.json under local/kaggle/es_* when those dirs exist)
 
 Run settings baked into the notebooks come from the environment (local/kaggle/es_push.sh sets them):
   ES_EAGER=1          vLLM enforce_eager (the smoke run printed ES_SMOKE_EAGER True)
@@ -271,7 +271,68 @@ print(f"session hours used: {(time.time() - SESSION_START) / 3600:.2f}")
     ])
 
 
-for fname, nb, local_dir in (("es-smoke.ipynb", smoke(), "es_smoke"), ("es-main.ipynb", main_nb(), "es_main")):
+def base_fp16_nb():
+    return notebook([
+        md("""
+# Base fp16 eval (standalone): Qwen2.5-Coder-3B-Instruct on Spider dev
+
+Scores the untrained model in **fp16 under vLLM greedy** on all 1,034 Spider dev questions —
+the same setup ES uses. The published 62.7% base was 4-bit under HF generate; this notebook
+measures the like-for-like baseline and compares the two.
+
+Safe to run in parallel with `es-main` (different kernel). Expected runtime: **15–25 minutes**.
+
+Results: `/kaggle/working/es_base_fp16_results.zip` with `predictions_base_fp16.jsonl`,
+`summary.json`, and a short compare against `base_4bit`. Marker: `ES_BASE_FP16_RESULT PASS|FAIL`.
+"""),
+        code(COMMON_SETUP), code(CLONE), code(INSTALL), code(RUN_HELPER),
+        code(f'''
+# 5. Score the untrained fp16 model on the 1,034. Retries once with --eager if engine start fails.
+SETTINGS = ["--phase", "baseline", "--name", "es_base_fp16", "--gpu-mem", "{GPU_MEM}"]
+print("ES_SETTINGS", SETTINGS, "EAGER_DEFAULT", {EAGER})
+rc = run_es(SETTINGS + (["--eager"] if {EAGER} else []), "es_base_fp16")
+EAGER_USED = {EAGER}
+if rc != 0 and not EAGER_USED:
+    print("retrying with --eager", flush=True)
+    shutil.rmtree(f"{{OUT}}/es_base_fp16", ignore_errors=True)
+    EAGER_USED = True
+    rc = run_es(SETTINGS + ["--eager"], "es_base_fp16_eager")
+print("ES_BASE_FP16_EAGER", EAGER_USED)
+print("ES_BASE_FP16_RESULT", "PASS" if rc == 0 else f"FAIL rc={{rc}}")
+'''),
+        code('''
+# 6. Compare this fp16 base against the published 4-bit base (setup gap).
+R = f"{ROOT}/results/full_dev"
+arms = []
+fp16 = f"{OUT}/es_base_fp16/predictions_base_fp16.jsonl"
+bit4 = f"{R}/base/predictions_base.jsonl"
+for name, path in (("base_fp16", fp16), ("base_4bit", bit4)):
+    if os.path.isfile(path) and sum(1 for _ in open(path)) == 1034:
+        arms += ["--arm", f"{name}={path}"]
+    else:
+        print("skip", name, path)
+r = subprocess.run([sys.executable, "run.py", "compare", "--name", "es_base_fp16_compare"] + arms,
+                   cwd=ROOT, capture_output=True, text=True)
+print(r.stdout[-4000:], r.stderr[-1000:])
+open(f"{OUT}/es_base_fp16_compare.log", "w").write(r.stdout + r.stderr)
+print("ES_COMPARE_RESULT", "PASS" if r.returncode == 0 else f"FAIL rc={r.returncode}")
+'''),
+        code('''
+# 7. Zip and headline.
+zip_outputs("es_base_fp16", "es_base_fp16_results.zip", extra=("es_base_fp16_compare",))
+sp = f"{OUT}/es_base_fp16/summary.json"
+s = json.load(open(sp)) if os.path.isfile(sp) else {"arms": {}}
+for tag, a in s["arms"].items():
+    print(f"ES_HEADLINE {tag:10s} {round(a['execution_accuracy'] * a['n'])}/{a['n']} = {a['execution_accuracy']:.4f}  "
+          f"runs {a['exec_ok_rate']:.3f}  valid-wrong {a['valid_wrong_rate']:.3f}")
+print(f"session hours used: {(time.time() - SESSION_START) / 3600:.2f}")
+'''),
+    ])
+
+
+for fname, nb, local_dir in (("es-smoke.ipynb", smoke(), "es_smoke"),
+                             ("es-main.ipynb", main_nb(), "es_main"),
+                             ("es-base-fp16.ipynb", base_fp16_nb(), "es_base_fp16")):
     path = os.path.join(HERE, fname)
     with open(path, "w") as f:
         json.dump(nb, f, indent=1)
