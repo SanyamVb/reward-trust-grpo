@@ -9,12 +9,54 @@ Callers: rl/ops/es_train.py
 
 from __future__ import annotations
 
+import glob
 import multiprocessing as mp
 import os
 import time
 import traceback
+from pathlib import Path
 
 EXT = "rl.es.worker_ext.ESWorkerExtension"
+
+# FlashInfer's JIT link line is `-L/usr/local/cuda/lib64/stubs -lcuda`. Kaggle's image
+# often has that stubs directory without libcuda.so, so the link fails with
+# "cannot find -lcuda". The driver library is elsewhere; we point a stub at it.
+_CUDA_DRIVER_CANDIDATES = (
+    "/usr/lib/x86_64-linux-gnu/libcuda.so.1",
+    "/usr/lib64/libcuda.so.1",
+    "/usr/local/nvidia/lib64/libcuda.so.1",
+    "/usr/local/nvidia/lib/libcuda.so.1",
+)
+
+
+def ensure_cuda_stub(stubs_dir: str | Path | None = None) -> str | None:
+    """Make sure ``stubs_dir/libcuda.so`` exists so FlashInfer can link. Returns its path."""
+    stubs = Path(stubs_dir or os.environ.get("CUDA_STUBS_DIR", "/usr/local/cuda/lib64/stubs"))
+    target = stubs / "libcuda.so"
+    if target.exists():
+        _prepend_library_path(stubs)
+        return str(target)
+
+    src = next((p for p in _CUDA_DRIVER_CANDIDATES if os.path.isfile(p)), None)
+    if src is None:
+        found = [p for p in glob.glob("/usr/**/libcuda.so.1", recursive=True) if "stubs" not in p]
+        src = found[0] if found else None
+    if src is None:
+        return None
+
+    stubs.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink() or target.exists():
+        target.unlink()
+    target.symlink_to(src)
+    _prepend_library_path(stubs)
+    return str(target)
+
+
+def _prepend_library_path(stubs: Path) -> None:
+    stubs_s = str(stubs)
+    parts = [p for p in os.environ.get("LIBRARY_PATH", "").split(":") if p]
+    if stubs_s not in parts:
+        os.environ["LIBRARY_PATH"] = ":".join([stubs_s, *parts])
 
 
 def _serve(gpu: int, model: str, llm_kwargs: dict, max_tokens: int, conn) -> None:
@@ -22,6 +64,7 @@ def _serve(gpu: int, model: str, llm_kwargs: dict, max_tokens: int, conn) -> Non
     # In-process engine core, so collective_rpc reaches the worker directly.
     os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+    stub = ensure_cuda_stub()
     try:
         import torch
         from vllm import LLM, SamplingParams
@@ -31,7 +74,7 @@ def _serve(gpu: int, model: str, llm_kwargs: dict, max_tokens: int, conn) -> Non
         sp = SamplingParams(n=1, temperature=0.0, top_p=1.0, max_tokens=max_tokens, seed=0)
         info = llm.collective_rpc("es_snapshot")[0]
         info.update(gpu=gpu, load_seconds=round(time.time() - t0, 1),
-                    device=torch.cuda.get_device_name(0))
+                    device=torch.cuda.get_device_name(0), cuda_stub=stub)
         conn.send(("ok", info))
     except Exception:  # noqa: BLE001
         conn.send(("error", traceback.format_exc()))

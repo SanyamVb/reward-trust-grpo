@@ -56,6 +56,9 @@ assert N_GPU >= 1, "no GPU: set the accelerator to GPU T4 x2"
 
 INSTALL = '''
 # 3. vLLM (brings its own torch + transformers), the repo's CPU deps, Spider. No TRL / bitsandbytes.
+# FlashInfer JIT needs libcuda.so under the CUDA stubs dir; Kaggle often lacks it ("cannot find -lcuda").
+from rl.es.engine import ensure_cuda_stub
+print("cuda stub:", ensure_cuda_stub())
 !pip install -q "vllm=={VLLM_VERSION}" 2>&1 | tail -3
 !pip install -q -r requirements.txt sqlparse 2>&1 | tail -3
 !python run.py setup --skip-deps --no-evaluator

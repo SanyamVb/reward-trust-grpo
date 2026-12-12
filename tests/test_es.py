@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -183,3 +184,28 @@ def test_noise_is_deterministic_per_chunk() -> None:
     c = chunk_noise(5, 4, 1, 1000, "cpu")
     assert torch.equal(a, b) and not torch.equal(a, c)
     assert a.dtype == torch.float32
+
+
+def test_ensure_cuda_stub_links_driver_lib(tmp_path, monkeypatch) -> None:
+    from rl.es.engine import ensure_cuda_stub
+
+    driver = tmp_path / "driver" / "libcuda.so.1"
+    driver.parent.mkdir()
+    driver.write_bytes(b"fake")
+    stubs = tmp_path / "stubs"
+    monkeypatch.setattr("rl.es.engine._CUDA_DRIVER_CANDIDATES", (str(driver),))
+    monkeypatch.delenv("LIBRARY_PATH", raising=False)
+
+    path = ensure_cuda_stub(stubs)
+    assert path == str(stubs / "libcuda.so")
+    assert (stubs / "libcuda.so").resolve() == driver.resolve()
+    assert str(stubs) in os.environ["LIBRARY_PATH"]
+    assert ensure_cuda_stub(stubs) == path
+
+
+def test_ensure_cuda_stub_none_without_driver(tmp_path, monkeypatch) -> None:
+    from rl.es.engine import ensure_cuda_stub
+
+    monkeypatch.setattr("rl.es.engine._CUDA_DRIVER_CANDIDATES", ())
+    monkeypatch.setattr("rl.es.engine.glob.glob", lambda *a, **k: [])
+    assert ensure_cuda_stub(tmp_path / "stubs") is None
