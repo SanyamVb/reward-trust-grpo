@@ -193,6 +193,29 @@ def cmd_eval(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_es(args: argparse.Namespace) -> None:
+    # Callers: CLI `python run.py es --main --phase smoke|baseline|train|final|all`.
+    from rl.ops.es_train import ESConfig, run_es
+
+    cfg = ESConfig(
+        population=args.population,
+        sigma=args.sigma,
+        alpha=args.alpha,
+        iterations=args.iterations,
+        max_train_hours=args.max_train_hours,
+        val_every=args.val_every,
+        val_n=args.val_n,
+        limit=args.limit,
+        gpus=tuple(int(g) for g in args.gpus.split(",") if g.strip()),
+        gpu_mem=args.gpu_mem,
+        eager=args.eager,
+        seed=args.seed,
+        dev_limit=args.dev_limit,
+    )
+    name = args.name or ("es_smoke" if args.phase == "smoke" else "es_main")
+    run_es(_paths(), cfg, phase=args.phase, name=name, main=args.main)
+
+
 def cmd_compare(args: argparse.Namespace) -> None:
     # Callers: CLI `python run.py compare --arm NAME=FILE ...` (local, no GPU).
     from rl.ops.compare import run_compare
@@ -316,6 +339,34 @@ def build_parser() -> argparse.ArgumentParser:
         "prompt (default 0, the published prompt)",
     )
     sp.set_defaults(func=cmd_eval)
+
+    sp = sub.add_parser("es", help="Evolution strategies on all fp16 weights (vLLM, no gradients)")
+    gs = sp.add_mutually_exclusive_group()
+    gs.add_argument("--smoke", action="store_true", help="0.5B (default if neither flag)")
+    gs.add_argument("--main", action="store_true", help="3B instead of 0.5B")
+    sp.add_argument(
+        "--phase",
+        choices=["smoke", "baseline", "train", "final", "all"],
+        default="all",
+        help="smoke: GPU checks + timing + 2 tiny iterations; baseline: score the fp16 base on dev; "
+        "train: ES iterations (resumes from es_log.jsonl); final: score the trained weights on dev; "
+        "all: baseline, train, final",
+    )
+    sp.add_argument("--name", default=None, help="Output folder under outputs/ (default es_main, es_smoke for smoke)")
+    sp.add_argument("--population", type=int, default=30, help="Perturbed members per iteration")
+    sp.add_argument("--sigma", type=float, default=1e-3, help="Noise scale")
+    sp.add_argument("--alpha", type=float, default=None, help="Step size (default sigma / 2)")
+    sp.add_argument("--iterations", type=int, default=1000, help="Iteration cap; --max-train-hours usually stops first")
+    sp.add_argument("--max-train-hours", type=float, default=9.0, help="Stop training before this much wall time")
+    sp.add_argument("--val-every", type=int, default=10, help="Validate (and keep the best weights) every N iterations")
+    sp.add_argument("--val-n", type=int, default=200, help="Validation questions (Spider train, other databases)")
+    sp.add_argument("--limit", type=int, default=128, help="Training questions (128 = the GRPO / SFT set)")
+    sp.add_argument("--gpus", default="0,1", help="Comma-separated GPU indices, one vLLM engine each")
+    sp.add_argument("--gpu-mem", type=float, default=0.80, help="vLLM gpu_memory_utilization per engine")
+    sp.add_argument("--eager", action="store_true", help="vLLM enforce_eager (no torch.compile / CUDA graphs)")
+    sp.add_argument("--seed", type=int, default=42)
+    sp.add_argument("--dev-limit", type=int, default=None, help="Only the first N dev questions (testing)")
+    sp.set_defaults(func=cmd_es)
 
     sp = sub.add_parser("compare", help="Compare arms from prediction files (local, no GPU)")
     sp.add_argument(
