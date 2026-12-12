@@ -29,8 +29,15 @@ _CUDA_DRIVER_CANDIDATES = (
 )
 
 
-def ensure_cuda_stub(stubs_dir: str | Path | None = None) -> str | None:
-    """Make sure ``stubs_dir/libcuda.so`` exists so FlashInfer can link. Returns its path."""
+def ensure_cuda_stub(
+    stubs_dir: str | Path | None = None, fallback_dir: str | Path = "/tmp/cuda-stubs"
+) -> str | None:
+    """Make sure ``stubs_dir/libcuda.so`` exists so FlashInfer can link. Returns its path.
+
+    Kaggle's CUDA stubs directory can be read-only (Errno 30). If the stub can't be
+    created there, the link goes into ``fallback_dir`` instead, which is prepended to
+    ``LIBRARY_PATH`` so the linker still finds ``-lcuda``.
+    """
     stubs = Path(stubs_dir or os.environ.get("CUDA_STUBS_DIR", "/usr/local/cuda/lib64/stubs"))
     target = stubs / "libcuda.so"
     if target.exists():
@@ -44,12 +51,23 @@ def ensure_cuda_stub(stubs_dir: str | Path | None = None) -> str | None:
     if src is None:
         return None
 
-    stubs.mkdir(parents=True, exist_ok=True)
+    try:
+        _link_cuda_stub(stubs, src)
+        out = stubs
+    except OSError:
+        out = Path(fallback_dir)
+        _link_cuda_stub(out, src)
+        target = out / "libcuda.so"
+    _prepend_library_path(out)
+    return str(target)
+
+
+def _link_cuda_stub(directory: Path, src: str) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / "libcuda.so"
     if target.is_symlink() or target.exists():
         target.unlink()
     target.symlink_to(src)
-    _prepend_library_path(stubs)
-    return str(target)
 
 
 def _prepend_library_path(stubs: Path) -> None:

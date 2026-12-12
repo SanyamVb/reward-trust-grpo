@@ -203,6 +203,36 @@ def test_ensure_cuda_stub_links_driver_lib(tmp_path, monkeypatch) -> None:
     assert ensure_cuda_stub(stubs) == path
 
 
+def test_ensure_cuda_stub_falls_back_when_stubs_read_only(tmp_path, monkeypatch) -> None:
+    import errno
+
+    from rl.es.engine import ensure_cuda_stub
+
+    driver = tmp_path / "driver" / "libcuda.so.1"
+    driver.parent.mkdir()
+    driver.write_bytes(b"fake")
+    stubs = tmp_path / "stubs"
+    fallback = tmp_path / "cuda-stubs"
+    monkeypatch.setattr("rl.es.engine._CUDA_DRIVER_CANDIDATES", (str(driver),))
+    monkeypatch.delenv("LIBRARY_PATH", raising=False)
+
+    real_symlink_to = Path.symlink_to
+
+    def read_only_symlink_to(self, target, *args, **kwargs):
+        if self.parent == stubs:
+            raise OSError(errno.EROFS, "Read-only file system", str(self))
+        return real_symlink_to(self, target, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "symlink_to", read_only_symlink_to)
+
+    path = ensure_cuda_stub(stubs, fallback_dir=fallback)
+    assert path == str(fallback / "libcuda.so")
+    assert (fallback / "libcuda.so").is_symlink()
+    assert (fallback / "libcuda.so").resolve() == driver.resolve()
+    assert not (stubs / "libcuda.so").exists()
+    assert os.environ["LIBRARY_PATH"].split(":")[0] == str(fallback)
+
+
 def test_ensure_cuda_stub_none_without_driver(tmp_path, monkeypatch) -> None:
     from rl.es.engine import ensure_cuda_stub
 
