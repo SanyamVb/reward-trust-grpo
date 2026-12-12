@@ -247,6 +247,7 @@ for name, folder in (("es", f"{OUT}/es_main"), ("rl_unsloth", f"{T}/rl_unsloth")
 r = subprocess.run([sys.executable, "run.py", "compare", "--name", "es_compare"] + args + train,
                    cwd=ROOT, capture_output=True, text=True)
 print(r.stdout[-6000:], r.stderr[-2000:])
+open(f"{OUT}/es_compare.log", "w").write(r.stdout + r.stderr)
 print("ES_COMPARE_RESULT", "PASS" if r.returncode == 0 else f"FAIL rc={r.returncode}")
 '''),
         code('''
