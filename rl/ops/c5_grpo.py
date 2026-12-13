@@ -27,6 +27,35 @@ def _completion_text(completion) -> str:
     return str(completion)
 
 
+def usable_action(i: int, *, skip: int, kept: int, limit: int | None) -> str:
+    """What to do with usable row i (0-based, after the empty-gold and length filters).
+
+    holdout: one of the first `skip` usable rows, kept out of this dataset.
+    stop: `limit` rows have already been kept.
+    keep: append the row.
+    """
+    if i < skip:
+        return "holdout"
+    if limit is not None and kept >= limit:
+        return "stop"
+    return "keep"
+
+
+def holdout_key(row: dict) -> tuple[str, str, str]:
+    return (row["db_id"], row["question"], row["gold_sql"])
+
+
+def assert_rows_match_holdout(rows: list[dict], holdout: list[dict]) -> None:
+    """GRPO must train on the rows SFT held out, in the same order."""
+    got = [holdout_key(r) for r in rows]
+    expected = [holdout_key(r) for r in holdout]
+    if got != expected:
+        raise RuntimeError(
+            f"GRPO questions are not the {len(expected)} rows held out of SFT "
+            f"(this run has {len(got)} rows)"
+        )
+
+
 def _prompt_token_count(tokenizer, messages: list[dict]) -> int:
     """Token length of the rendered prompt.
 
@@ -46,16 +75,24 @@ def _build_train_rows(
     tokenizer,
     limit: int | None,
     max_prompt_tokens: int,
+    skip: int = 0,
+    holdout: list | None = None,
 ) -> list[dict]:
-    # limit=None keeps every usable row (SFT all-train arm, rl/ops/sft.py).
+    # limit=None keeps every usable row after `skip` (SFT held-out and all-train).
+    # skip drops the first usable rows. The GRPO run uses skip=0, limit=128, which
+    # is the set SFT held-out (skip=128) leaves out.
     from text2sql.data import SYSTEM, build_prompt, load_examples, load_schemas, serialize_schema
 
+    if skip < 0:
+        raise ValueError(f"skip must be >= 0, got {skip}")
     schemas = load_schemas(paths.tables_json)
     examples = load_examples(paths.train_spider) + load_examples(paths.train_others)
     rows: list[dict] = []
     skipped_empty = 0
     skipped_long = 0
     skipped_gold_fail = 0
+    n_holdout = 0
+    usable_i = 0
 
     for ex in examples:
         db_file = db_path_for(paths, ex.db_id)
@@ -79,14 +116,33 @@ def _build_train_rows(
             skipped_long += 1
             continue
 
-        rows.append({"prompt": messages, "db_id": ex.db_id, "gold_sql": ex.query})
-        if limit is not None and len(rows) >= limit:
+        action = usable_action(usable_i, skip=skip, kept=len(rows), limit=limit)
+        usable_i += 1
+        if action == "holdout":
+            n_holdout += 1
+            if holdout is not None:
+                holdout.append(
+                    {"db_id": ex.db_id, "question": ex.question, "gold_sql": ex.query}
+                )
+            continue
+        if action == "stop":
             break
 
+        rows.append(
+            {
+                "prompt": messages,
+                "db_id": ex.db_id,
+                "question": ex.question,
+                "gold_sql": ex.query,
+            }
+        )
+
     print(
-        f"train_rows={len(rows)} skipped_empty={skipped_empty} "
+        f"train_rows={len(rows)} holdout={n_holdout} skipped_empty={skipped_empty} "
         f"skipped_gold_fail={skipped_gold_fail} skipped_long={skipped_long}"
     )
+    if n_holdout != skip:
+        raise RuntimeError(f"holdout asked for {skip} usable rows, found {n_holdout}")
     if not rows:
         raise RuntimeError("No usable train rows after empty-gold / length filters")
     return rows
@@ -266,6 +322,22 @@ def _normalize_stack(stack: str | None) -> str:
     raise ValueError(f"unknown stack: {stack!r} (use trl|unsloth)")
 
 
+def _enable_unsloth_training(model) -> None:
+    """Turn a loaded LoRA back into a training model. Loading an adapter leaves it for inference."""
+    from unsloth import FastLanguageModel
+
+    train = getattr(FastLanguageModel, "for_training", None)
+    if train is not None:
+        train(model)
+    elif hasattr(model, "for_training"):
+        model.for_training()
+    else:
+        model.train()
+    for name, param in model.named_parameters():
+        if "lora_" in name:
+            param.requires_grad_(True)
+
+
 def _load_unsloth_policy(
     model_name: str,
     *,
@@ -273,6 +345,7 @@ def _load_unsloth_policy(
     cfg: dict,
     lora_r: int,
     max_seq_length: int,
+    adapter_path: Path | None = None,
 ):
     """Stack #2: Unsloth loader + LoRA wrap. The trainer is still TRL's GRPOTrainer.
 
@@ -280,11 +353,38 @@ def _load_unsloth_policy(
     Sampling stays on transformers (fast_inference=False): Unsloth's own Kaggle T4
     install skips vLLM. LoRA rank/alpha/dropout/targets match the TRL arm.
 
+    adapter_path loads that LoRA and keeps training it. A new LoRA is not wrapped
+    on top. The saved adapter's rank must match lora_r.
+
     Returns (model, tokenizer, used_4bit).
     """
     from unsloth import FastLanguageModel
 
     use_4bit = _will_use_4bit(smoke=smoke, cfg=cfg)
+    if adapter_path is not None:
+        adapter_path = Path(adapter_path)
+        config_path = adapter_path / "adapter_config.json"
+        if not config_path.is_file():
+            raise FileNotFoundError(f"adapter missing adapter_config.json: {adapter_path}")
+        saved = json.loads(config_path.read_text(encoding="utf-8"))
+        saved_r = int(saved.get("r", lora_r))
+        if saved_r != lora_r:
+            raise RuntimeError(f"adapter rank {saved_r} != this run's lora_r {lora_r}")
+        print(f"Loading Unsloth adapter {adapter_path} load_in_4bit={use_4bit} r={saved_r}")
+        model, tok = FastLanguageModel.from_pretrained(
+            model_name=str(adapter_path),
+            max_seq_length=max_seq_length,
+            load_in_4bit=use_4bit,
+            fast_inference=False,
+            max_lora_rank=saved_r,
+        )
+        _enable_unsloth_training(model)
+        trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        if trainable == 0:
+            raise RuntimeError(f"loaded adapter has no trainable weights: {adapter_path}")
+        print(f"Continuing LoRA: trainable={trainable:,}")
+        return model, tok, use_4bit
+
     print(f"Loading {model_name} via Unsloth load_in_4bit={use_4bit}")
     model, tok = FastLanguageModel.from_pretrained(
         model_name=model_name,
@@ -401,6 +501,7 @@ def run_grpo(
     save_adapter: bool = False,
     reward_mode: str | None = None,
     stack: str | None = None,
+    init_adapter: Path | None = None,
 ) -> Path:
     # Callers: run.py train/c5; run_c6_short; run_c8_ablation (passes reward_mode).
     # stack="unsloth" swaps only the model loader + LoRA wrap; reward, rows, seed,
@@ -466,6 +567,9 @@ def run_grpo(
 
     lora_r = 16 if smoke else int(gcfg.get("lora_r", 32))
 
+    if init_adapter is not None and stack != "unsloth":
+        raise RuntimeError("init_adapter is only supported on the Unsloth stack")
+
     if stack == "unsloth":
         model, tok, used_4bit = _load_unsloth_policy(
             model_name,
@@ -473,6 +577,7 @@ def run_grpo(
             cfg=cfg,
             lora_r=lora_r,
             max_seq_length=max_prompt_tokens + max_completion,
+            adapter_path=Path(init_adapter) if init_adapter is not None else None,
         )
     else:
         print(f"Loading tokenizer {model_name}")
@@ -483,6 +588,18 @@ def run_grpo(
     rows = _build_train_rows(
         paths, tokenizer=tok, limit=limit, max_prompt_tokens=max_prompt_tokens
     )
+    if init_adapter is not None:
+        meta_path = Path(init_adapter).parent / "metadata.json"
+        if not meta_path.is_file():
+            raise FileNotFoundError(
+                f"SFT metadata missing next to the adapter: {meta_path}. "
+                "Train with --mode sft-heldout first."
+            )
+        holdout = json.loads(meta_path.read_text(encoding="utf-8")).get("holdout")
+        if not holdout:
+            raise RuntimeError(f"no holdout list in {meta_path}")
+        assert_rows_match_holdout(rows, holdout)
+        print(f"GRPO rows match the {len(holdout)} questions held out of SFT")
     dataset = Dataset.from_list(rows)
 
     if stack == "trl":
@@ -640,6 +757,7 @@ def run_grpo(
         "train_loss": getattr(result, "training_loss", None),
         "curves": str(curves_path),
         "adapter": str(adapter_dir) if adapter_dir is not None else None,
+        "init_adapter": str(init_adapter) if init_adapter is not None else None,
         "base_model": model_name,
         "stack": stack,
         "versions": _lib_versions(),

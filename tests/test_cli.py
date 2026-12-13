@@ -17,6 +17,29 @@ def test_train_stack_defaults_to_trl() -> None:
     assert args.stack == "trl"
 
 
+def test_grpo_on_sft_loads_heldout_adapter(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import rl.ops.c5_grpo as c5
+
+    seen: dict = {}
+
+    def fake_run_grpo(_paths, **kw):
+        seen.update(kw)
+        return tmp_path / "metadata.json"
+
+    monkeypatch.setattr(c5, "run_grpo", fake_run_grpo)
+    args = run.build_parser().parse_args(
+        ["train", "--mode", "grpo-on-sft", "--main", "--max-steps", "1", "--stack", "trl"]
+    )
+    run.cmd_train(args)
+    assert seen["stack"] == "unsloth"
+    assert seen["max_steps"] == 1
+    assert seen["limit"] == 128
+    assert seen["run_name"] == "c16_grpo_sft"
+    assert seen["chunk"] == "C16"
+    assert seen["save_adapter"] is True
+    assert str(seen["init_adapter"]).endswith("c13_sft_heldout/adapter")
+
+
 def test_train_accepts_unsloth_stack() -> None:
     args = run.build_parser().parse_args(["train", "--mode", "main", "--stack", "unsloth"])
     assert args.stack == "unsloth"
@@ -121,7 +144,7 @@ def test_eval_name_must_be_plain_folder(bad: str) -> None:
         run_c9(resolve_paths(), out_name=bad)
 
 
-@pytest.mark.parametrize("mode", ["sft-matched", "sft-alltrain"])
+@pytest.mark.parametrize("mode", ["sft-matched", "sft-alltrain", "sft-heldout", "grpo-on-sft"])
 def test_train_accepts_sft_modes(mode: str) -> None:
     args = run.build_parser().parse_args(["train", "--mode", mode, "--main", "--max-steps", "5"])
     assert args.mode == mode

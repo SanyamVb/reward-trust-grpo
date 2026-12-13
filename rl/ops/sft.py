@@ -1,6 +1,6 @@
 """C13: LoRA SFT on gold SQL with the Unsloth stack (baseline for the GRPO runs).
 
-Callers: run.py train --mode sft-matched | sft-alltrain; tests/test_sft.py
+Callers: run.py train --mode sft-matched | sft-alltrain | sft-heldout; tests/test_sft.py
 Reads: Spider train via c5_grpo._build_train_rows (same prompt and filters as RL)
 Writes: outputs/c13_sft_{arm}[_smoke]/{adapter/, metadata.json}
 
@@ -20,9 +20,12 @@ from rl.paths import Paths, ensure_pythonpath, load_config
 
 # matched: the 128 questions the RL run saw, 200 updates of one question each.
 # alltrain: every usable train question once, effective batch 16.
+# heldout: every usable train question except those 128. Batch 1 matches the
+# measured 8.25 GB peak; grad_accum 16 keeps the same 16-example update.
 SFT_ARMS: dict[str, dict] = {
-    "matched": {"limit": 128, "max_steps": 200, "epochs": None, "batch_size": 1, "grad_accum": 1},
-    "alltrain": {"limit": None, "max_steps": None, "epochs": 1.0, "batch_size": 4, "grad_accum": 4},
+    "matched": {"limit": 128, "skip": 0, "max_steps": 200, "epochs": None, "batch_size": 1, "grad_accum": 1},
+    "alltrain": {"limit": None, "skip": 0, "max_steps": None, "epochs": 1.0, "batch_size": 4, "grad_accum": 4},
+    "heldout": {"limit": None, "skip": 128, "max_steps": None, "epochs": 1.0, "batch_size": 1, "grad_accum": 16},
 }
 SFT_LR = 2e-4
 IGNORE_INDEX = -100
@@ -131,8 +134,14 @@ def run_sft(
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
 
+    holdout: list[dict] = []
     rows = _build_train_rows(
-        paths, tokenizer=tok, limit=preset["limit"], max_prompt_tokens=max_prompt_tokens
+        paths,
+        tokenizer=tok,
+        limit=preset["limit"],
+        max_prompt_tokens=max_prompt_tokens,
+        skip=int(preset.get("skip", 0)),
+        holdout=holdout,
     )
     examples, dropped = build_sft_examples(tok, rows, max_length=max_length)
     if not examples:
@@ -234,6 +243,8 @@ def run_sft(
         "total_params": total,
         "adapter_dtypes": adapter_dtypes,
         "n_train_rows": len(examples),
+        "n_holdout": len(holdout),
+        "holdout": holdout,
         "n_dropped_too_long": dropped,
         "examples_seen": seen,
         "optimizer_steps": optimizer_steps,

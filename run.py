@@ -87,8 +87,8 @@ def cmd_train(args: argparse.Namespace) -> None:
     from rl.ops.c5_grpo import run_c6_short, run_c8_ablation, run_grpo
 
     smoke = not args.main
-    if args.mode in ("sft-matched", "sft-alltrain"):
-        # C13: LoRA SFT baseline on gold SQL. Always Unsloth; --stack is not consulted.
+    if args.mode in ("sft-matched", "sft-alltrain", "sft-heldout"):
+        # C13: LoRA SFT on gold SQL. Always Unsloth; --stack is not consulted.
         from rl.ops.sft import run_sft
 
         print("SFT modes always use the Unsloth stack (LoRA only)")
@@ -97,6 +97,25 @@ def cmd_train(args: argparse.Namespace) -> None:
             arm=args.mode.removeprefix("sft-"),
             smoke=smoke,
             max_steps=args.max_steps,
+        )
+        return
+    if args.mode == "grpo-on-sft":
+        # Continues the held-out SFT LoRA. Always Unsloth; --stack is not consulted.
+        print("GRPO on the held-out SFT adapter always uses the Unsloth stack")
+        suffix = "_smoke" if smoke else ""
+        default_adapter = _paths().outputs / f"c13_sft_heldout{suffix}" / "adapter"
+        adapter = Path(args.init_adapter) if args.init_adapter else default_adapter
+        run_grpo(
+            _paths(),
+            smoke=smoke,
+            max_steps=args.max_steps or 200,
+            num_generations=args.num_generations,
+            limit=args.limit,
+            run_name=f"c16_grpo_sft{suffix}",
+            chunk="C16",
+            save_adapter=True,
+            stack="unsloth",
+            init_adapter=adapter,
         )
         return
     stack = args.stack
@@ -264,9 +283,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("train", help="Short/main RL, ablation, or LoRA SFT baseline")
     sp.add_argument(
         "--mode",
-        choices=["short", "main", "ablation", "sft-matched", "sft-alltrain"],
+        choices=["short", "main", "ablation", "sft-matched", "sft-alltrain", "sft-heldout", "grpo-on-sft"],
         default="short",
-        help="sft-matched: SFT on the 128 RL questions; sft-alltrain: SFT on all train questions",
+        help="sft-matched: SFT on the 128 RL questions; sft-alltrain: SFT on all train questions; "
+        "sft-heldout: SFT on every usable train question except those 128; "
+        "grpo-on-sft: GRPO on the 128, starting from that SFT LoRA",
     )
     gt = sp.add_mutually_exclusive_group()
     gt.add_argument("--smoke", action="store_true", help="0.5B (default if neither flag)")
@@ -274,6 +295,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max-steps", type=int, default=None, help="Override steps (short default 30)")
     sp.add_argument("--num-generations", type=int, default=None)
     sp.add_argument("--limit", type=int, default=128, help="Max train prompts to load")
+    sp.add_argument(
+        "--init-adapter",
+        default=None,
+        help="LoRA to keep training for --mode grpo-on-sft "
+        "(default: outputs/c13_sft_heldout/adapter)",
+    )
     sp.add_argument(
         "--stack",
         choices=["trl", "unsloth"],

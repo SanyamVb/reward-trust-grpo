@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rl.ops.c5_grpo import _prompt_token_count
+from rl.ops.c5_grpo import _prompt_token_count, assert_rows_match_holdout, usable_action
 from rl.ops.sft import IGNORE_INDEX, SFT_ARMS, build_sft_examples, normalize_arm, pad_batch, to_sft_example
 
 PROMPT = [
@@ -92,11 +92,39 @@ def test_pad_batch_masks_padding() -> None:
 def test_arm_presets() -> None:
     matched = SFT_ARMS["matched"]
     assert (matched["limit"], matched["max_steps"], matched["batch_size"], matched["grad_accum"]) == (128, 200, 1, 1)
+    assert matched["skip"] == 0
     alltrain = SFT_ARMS["alltrain"]
     assert alltrain["limit"] is None and alltrain["max_steps"] is None and alltrain["epochs"] == 1.0
+    heldout = SFT_ARMS["heldout"]
+    assert heldout["skip"] == 128 and heldout["limit"] is None and heldout["epochs"] == 1.0
+    assert (heldout["batch_size"], heldout["grad_accum"]) == (1, 16)
     assert normalize_arm(" Matched ") == "matched"
+    assert normalize_arm("heldout") == "heldout"
     with pytest.raises(ValueError):
         normalize_arm("full")
+
+
+def test_usable_action_holds_out_then_keeps() -> None:
+    actions = []
+    kept = 0
+    for i in range(10):
+        action = usable_action(i, skip=3, kept=kept, limit=4)
+        actions.append(action)
+        if action == "keep":
+            kept += 1
+        if action == "stop":
+            break
+    assert actions == ["holdout"] * 3 + ["keep"] * 4 + ["stop"]
+
+
+def test_holdout_match_requires_same_order() -> None:
+    rows = [
+        {"db_id": "farm", "question": "q1", "gold_sql": "SELECT 1"},
+        {"db_id": "farm", "question": "q2", "gold_sql": "SELECT 2"},
+    ]
+    assert_rows_match_holdout(rows, rows)
+    with pytest.raises(RuntimeError, match="held out"):
+        assert_rows_match_holdout(list(reversed(rows)), rows)
 
 
 def test_prompt_token_count_handles_list_and_dict() -> None:
