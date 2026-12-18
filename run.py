@@ -156,6 +156,9 @@ def cmd_eval(args: argparse.Namespace) -> None:
     if args.feedback != "error" and not retry:
         print("--feedback only applies with --retry")
         raise SystemExit(2)
+    if dataset != "spider2-lite" and (args.schema_style != "keys" or args.join_keys):
+        print("--schema-style and --join-keys only apply with --dataset spider2-lite")
+        raise SystemExit(2)
     if dataset == "spider2-lite":
         if retry and args.batch_size != 1:
             print("--batch-size is not supported with --retry")
@@ -177,6 +180,8 @@ def cmd_eval(args: argparse.Namespace) -> None:
             retry=retry,
             max_turns=args.max_turns,
             feedback=args.feedback,
+            schema_style=args.schema_style,
+            join_keys=args.join_keys,
         )
         return
     if retry:
@@ -303,11 +308,26 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max-turns", type=int, default=3, help="Max attempts when --retry")
     sp.add_argument(
         "--feedback",
-        choices=["error", "hints", "hints_empty"],
+        choices=["error", "hints", "hints_empty", "bind"],
         default="error",
         help="What --retry sends back: error = the SQLite error (default, the published "
         "runs); hints = the error plus a schema hint such as which table holds a missing "
-        "column; hints_empty = hints, and a query that returns no rows is also retried",
+        "column; hints_empty = hints, and a query that returns no rows is also retried; "
+        "bind = hints_empty, and every unresolved column is listed at once with its "
+        "owning table, alias, or join",
+    )
+    sp.add_argument(
+        "--schema-style",
+        choices=["keys", "columns"],
+        default="keys",
+        help="spider2-lite prompt schema: keys = one line per table (default, the published "
+        "prompt); columns = one line per column with its join key and --values examples of "
+        "every type",
+    )
+    sp.add_argument(
+        "--join-keys",
+        action="store_true",
+        help="spider2-lite: add join keys inferred from column names and values to the prompt",
     )
     sp.add_argument(
         "--name",

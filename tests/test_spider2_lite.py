@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import run
+from rl.join_keys import JoinKey, declared_join_keys
 from rl.ops.compare import arm_stats, load_predictions, pair_stats
 from rl.ops.spider2_eval import run_spider2_eval
 from rl.paths import load_config, resolve_paths
@@ -173,6 +174,47 @@ def test_introspect_and_render_schema_with_values_and_budget(tmp_path: Path):
     assert "orders(" in trimmed
 
 
+def test_render_inferred_join_keys_line(tmp_path: Path):
+    root = _make_synthetic_spider2(tmp_path)
+    db_path = root / "resource" / "databases" / "spider2-localdb" / "shop.sqlite"
+    schema = introspect_sqlite_schema(db_path, db_id="shop")
+    keys = [
+        *declared_join_keys(schema),
+        JoinKey("extra_a", ("id",), "extra_b", ("id",), False),
+    ]
+    published = render_spider2_schema(db_path, schema, "q", max_chars=8000)
+    assert "INFERRED JOIN KEYS" not in published
+    assert render_spider2_schema(db_path, schema, "q", max_chars=8000, join_keys=declared_join_keys(schema)) == published
+
+    with_keys = render_spider2_schema(db_path, schema, "q", max_chars=8000, join_keys=keys)
+    assert "FOREIGN KEYS: orders.customer_id = customers.id" in with_keys
+    assert "INFERRED JOIN KEYS (not declared; matched by name and values): extra_a.id = extra_b.id" in with_keys
+
+
+def test_render_columns_style(tmp_path: Path):
+    root = _make_synthetic_spider2(tmp_path)
+    db_path = root / "resource" / "databases" / "spider2-localdb" / "shop.sqlite"
+    schema = introspect_sqlite_schema(db_path, db_id="shop")
+    txt = render_spider2_schema(
+        db_path, schema, "Total amount of paid orders?", value_samples=2, max_chars=8000,
+        schema_style="columns", join_keys=declared_join_keys(schema),
+    )  # fmt: skip
+    assert "Table orders, primary key (id)" in txt
+    assert "  customer_id integer, joins customers.id; e.g. 1, 2" in txt
+    assert "  amount real; e.g. 100.005, 50.0" in txt
+    assert "  status text; e.g. 'paid', 'pending'" in txt
+    assert "Sample values:" not in txt
+    assert "Column names on several tables: id (customers, extra_a, extra_b, orders)" in txt
+
+    trimmed = render_spider2_schema(
+        db_path, schema, "Total amount of paid orders?", value_samples=2, max_chars=300,
+        schema_style="columns",
+    )  # fmt: skip
+    assert len(trimmed) <= 300 and "Table orders" in trimmed
+    with pytest.raises(ValueError, match="schema_style"):
+        render_spider2_schema(db_path, schema, "q", schema_style="wide")
+
+
 def test_cli_parses_spider2_lite_flags():
     parser = run.build_parser()
     args = parser.parse_args(
@@ -255,6 +297,30 @@ def test_end_to_end_spider2_eval_single_pass_and_retry_and_compare(tmp_path: Pat
     assert arm_stats(list(p_rl.values()))["correct"] == 2
     pair = pair_stats(p_base, p_rl)
     assert pair["shared"] == 2 and pair["fixed"] == 1 and pair["regressed"] == 0
+
+
+def test_end_to_end_spider2_eval_with_columns_join_keys_and_bind(tmp_path: Path):
+    root = _make_synthetic_spider2(tmp_path)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / "outputs")
+    seen_prompts: list[str] = []
+
+    def gen(msgs: list[dict]) -> str:
+        seen_prompts.append(msgs[1]["content"])
+        if len(msgs) == 2:
+            return "<sql>SELECT SUM(T1.amount) FROM customers AS T1 JOIN orders AS T2 ON T1.id = T2.customer_id</sql>"
+        assert "amount is on table orders, which this query names T2: write T2.amount." in msgs[-1]["content"]
+        if "Total amount" in msgs[1]["content"]:
+            return "<sql>SELECT SUM(amount) FROM orders WHERE status = 'paid'</sql>"
+        return "<sql>SELECT city FROM customers</sql>"
+
+    s = run_spider2_eval(
+        paths, spider2_dir=root, smoke=True, skip_base=True, tag="rl_unsloth", out_name="arm_bind",
+        retry=True, feedback="bind", value_samples=2, schema_style="columns", join_keys=True,
+        generate_fn=gen,
+    )  # fmt: skip
+    arm = s["arms"]["rl_unsloth"]
+    assert arm["correct"] == 2 and arm["schema_style"] == "columns" and arm["join_keys"] is True
+    assert all("customer_id integer, joins customers.id" in p for p in seen_prompts)
 
 
 def test_real_staged_spider2_dataset_if_present():

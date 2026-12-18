@@ -14,7 +14,9 @@ from rl.feedback import (
     NO_PARSE_FEEDBACK,
     check_answer,
     feedback_for,
+    unresolved_columns,
 )
+from rl.join_keys import JoinKey
 
 # Schema as text2sql.data.Schema.tables: table -> [(column, type)].
 TABLES = {
@@ -147,6 +149,75 @@ def test_rows_returned_get_no_feedback_in_any_mode(db_path: Path) -> None:
 def test_feedback_kinds(db_path: Path) -> None:
     assert check_answer(db_path, "no sql").kind == "no_parse"
     assert check_answer(db_path, "<sql>SELECT nope FROM students</sql>").kind == "error"
+
+
+TEAMS_TO_STUDENTS = [JoinKey("teams", ("id",), "students", ("id",), False)]
+
+
+def _bind(db_path: Path, sql: str, joins=()) -> str:
+    fb = check_answer(db_path, f"<sql>{sql}</sql>", mode="bind", tables=TABLES, joins=joins)
+    assert fb is not None and fb.kind == "error"
+    return fb.text
+
+
+def test_unresolved_columns_finds_every_missing_name(db_path: Path) -> None:
+    refs, other = unresolved_columns(
+        db_path, "SELECT T1.city, T1.bogus, name FROM students AS T1 JOIN teams AS T2 ON T1.id = T2.id"
+    )
+    assert refs == ["T1.city", "T1.bogus"]
+    assert other is None
+
+
+def test_bind_lists_all_names_and_points_to_the_alias_in_the_query(db_path: Path) -> None:
+    text = _bind(db_path, "SELECT T1.city, T1.bogus FROM students AS T1 JOIN teams AS T2 ON T1.id = T2.id")
+    assert "no such column: T1.city" in text
+    assert "city is on table teams, which this query names T2: write T2.city." in text
+    assert "- T1.bogus:" in text and "No table has a column named bogus" in text
+    assert "Columns of the tables in the query: students(id, name); teams(team_id, city, id)" in text
+
+
+def test_bind_gives_the_join_for_a_table_not_in_the_query(db_path: Path) -> None:
+    text = _bind(db_path, "SELECT city FROM students", joins=TEAMS_TO_STUDENTS)
+    assert "city is on table teams, which is not in the query" in text
+    assert "JOIN teams ON teams.id = students.id" in text
+    without = _bind(db_path, "SELECT city FROM students")
+    assert "city is on table teams, which is not in the query; add it to FROM with a join." in without
+
+
+def test_bind_explains_a_reused_select_alias(db_path: Path) -> None:
+    text = _bind(db_path, "SELECT name AS nm, nm || 'x' FROM students")
+    assert "nm is a name this query gives with AS" in text
+
+
+def test_bind_explains_an_alias_out_of_scope(db_path: Path) -> None:
+    text = _bind(
+        db_path,
+        "SELECT T1.name FROM students AS T1 JOIN (SELECT city FROM teams WHERE teams.id = T1.id) AS x",
+    )
+    assert "T1 is table students, which has id, but T1 cannot be seen where it is used" in text
+
+
+def test_bind_names_a_schema_table_missing_from_from(db_path: Path) -> None:
+    text = _bind(db_path, "SELECT teams.city FROM students", joins=TEAMS_TO_STUDENTS)
+    assert "Table teams is not in this query's FROM or JOIN." in text
+    assert "JOIN teams ON teams.id = students.id" in text
+
+
+def test_bind_reports_the_next_error_after_the_names(db_path: Path) -> None:
+    text = _bind(db_path, "SELECT bogus, YEAR(name) FROM students")
+    assert "Once those are fixed, SQLite also reports: no such function: YEAR." in text
+
+
+def test_bind_falls_back_to_hints_for_other_errors(db_path: Path) -> None:
+    sql = "<sql>SELECT * FROM pupils</sql>"
+    bind = check_answer(db_path, sql, mode="bind", tables=TABLES)
+    hints = check_answer(db_path, sql, mode="hints", tables=TABLES)
+    assert bind is not None and hints is not None and bind.text == hints.text
+
+
+def test_bind_retries_an_empty_result(db_path: Path) -> None:
+    fb = check_answer(db_path, "<sql>SELECT id FROM students WHERE id = 999</sql>", mode="bind", tables=TABLES)
+    assert fb is not None and fb.kind == "empty"
 
 
 def test_bad_mode_and_missing_schema_are_rejected(db_path: Path) -> None:

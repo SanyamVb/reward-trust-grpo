@@ -1,6 +1,7 @@
 """Spider 2.0-Lite SQLite evaluation (single-pass and self-correction retry).
 
 Callers: run.py eval --dataset spider2-lite [--retry] [--feedback ...] [--values K]
+         [--schema-style keys|columns] [--join-keys]
 Reads: Spider 2.0-Lite SQLite dataset (135 local* tasks, 30 SQLite DBs, gold CSVs),
        optional LoRA adapter
 Writes: outputs/<name>/{summary.json, predictions_<tag>.jsonl}
@@ -15,12 +16,14 @@ from pathlib import Path
 from typing import Callable
 
 from rl.feedback import FEEDBACK_MODES, check_answer
+from rl.join_keys import JoinKey, infer_join_keys
 from rl.ops.c9_eval import _check_tag, _generate, _generate_batch, _load_model
 from rl.ops.retry_eval import chosen_attempt, first_ran_attempt, run_turns
 from rl.paths import Paths, ensure_pythonpath, load_config
 from rl.spider2_lite import (
     DEFAULT_MAX_SCHEMA_CHARS,
     DEFAULT_TIMEOUT_S,
+    SCHEMA_STYLES,
     Spider2Example,
     gold_exec_result_dir,
     introspect_sqlite_schema,
@@ -52,6 +55,8 @@ def _eval_spider2_arm(
     max_schema_chars: int = DEFAULT_MAX_SCHEMA_CHARS,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     generate_fn: Callable[[list[dict]], str] | None = None,
+    schema_style: str = "keys",
+    join_keys: bool = False,
 ) -> dict:
     from text2sql.data import SYSTEM, build_prompt
 
@@ -70,10 +75,17 @@ def _eval_spider2_arm(
     schemas_cache: dict[str, object] = {}
     values_cache: dict[str, dict[str, list[tuple[str, list[str]]]]] = {}
 
+    joins_cache: dict[str, list[JoinKey]] = {}
+
     def get_schema(db_id: str, db_file: Path):
         if db_id not in schemas_cache:
             schemas_cache[db_id] = introspect_sqlite_schema(db_file, db_id=db_id)
         return schemas_cache[db_id]
+
+    def get_joins(db_id: str, db_file: Path) -> list[JoinKey]:
+        if db_id not in joins_cache:
+            joins_cache[db_id] = infer_join_keys(db_file, get_schema(db_id, db_file))
+        return joins_cache[db_id]
 
     def messages_for(ex: Spider2Example) -> list[dict]:
         db_file = spider2_db_path(spider2_root, ex.db_id)
@@ -87,6 +99,8 @@ def _eval_spider2_arm(
             max_chars=max_schema_chars,
             values_cache=values_cache,
             external_knowledge_text=ek_text,
+            schema_style=schema_style,
+            join_keys=get_joins(ex.db_id, db_file) if join_keys else None,
         )
         return [
             {"role": "system", "content": SYSTEM},
@@ -124,6 +138,7 @@ def _eval_spider2_arm(
                     pred_timeout_s=min(timeout_s, 15.0),
                     mode=feedback,
                     tables=schema.tables,
+                    joins=get_joins(ex.db_id, db_file) if feedback == "bind" else (),
                 )
 
             attempts = run_turns(_gen_one, msgs, _check, max_turns=max_turns)
@@ -233,6 +248,8 @@ def _eval_spider2_arm(
         "valid_wrong_rate": round(vw_rate, 4),
         "mean_ladder": round(ladder_sum / n, 4) if n else 0.0,
         "value_samples": value_samples,
+        "schema_style": schema_style,
+        "join_keys": join_keys,
         "retry": retry,
         "feedback": feedback if retry else None,
         "max_turns": max_turns if retry else 1,
@@ -266,11 +283,19 @@ def run_spider2_eval(
     max_schema_chars: int = DEFAULT_MAX_SCHEMA_CHARS,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     generate_fn: Callable[[list[dict]], str] | None = None,
+    schema_style: str = "keys",
+    join_keys: bool = False,
 ) -> dict:
-    """Evaluate base and/or adapter arm(s) on Spider 2.0-Lite SQLite (135 local* tasks)."""
+    """Evaluate base and/or adapter arm(s) on Spider 2.0-Lite SQLite (135 local* tasks).
+
+    schema_style: "keys" (published prompt) or "columns". join_keys: add keys inferred
+    from the data to the prompt (rl/join_keys.py).
+    """
     ensure_pythonpath()
     if feedback not in FEEDBACK_MODES:
         raise ValueError(f"Unknown feedback mode {feedback!r}; choose from {FEEDBACK_MODES}")
+    if schema_style not in SCHEMA_STYLES:
+        raise ValueError(f"Unknown schema style {schema_style!r}; choose from {SCHEMA_STYLES}")
     if not skip_rl:
         tag = _check_tag(tag)
     if skip_base and skip_rl:
@@ -304,6 +329,8 @@ def run_spider2_eval(
         "smoke": smoke,
         "n_examples": len(examples),
         "value_samples": value_samples,
+        "schema_style": schema_style,
+        "join_keys": join_keys,
         "retry": retry,
         "feedback": feedback if retry else None,
         "max_turns": max_turns if retry else 1,
@@ -330,6 +357,8 @@ def run_spider2_eval(
             max_schema_chars=max_schema_chars,
             timeout_s=timeout_s,
             generate_fn=generate_fn,
+            schema_style=schema_style,
+            join_keys=join_keys,
         )
 
     if not skip_rl:
@@ -351,6 +380,8 @@ def run_spider2_eval(
             max_schema_chars=max_schema_chars,
             timeout_s=timeout_s,
             generate_fn=generate_fn,
+            schema_style=schema_style,
+            join_keys=join_keys,
         )
 
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

@@ -22,10 +22,12 @@ import sqlite3
 import tempfile
 import time
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from rl.join_keys import JoinKey, declared_join_keys
 from rl.reward import extract_sql
 from rl.sql_exec import strip_sql
 
@@ -35,6 +37,11 @@ DEFAULT_MAX_SCHEMA_CHARS = 8_000
 DEFAULT_MAX_DOC_CHARS = 1_500
 _VALUE_SCAN_LIMIT = 2_000
 _MAX_VALUE_LEN = 40
+
+SCHEMA_STYLES = ("keys", "columns")
+_SHARED_NAME_MIN_TABLES = 3
+_MAX_SHARED_TABLES = 6
+_MAX_SHARED_NAMES = 15
 
 _TEXT_TYPE_TOKENS = ("CHAR", "TEXT", "CLOB", "VARCHAR", "NVARCHAR", "STRING")
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -249,8 +256,12 @@ def sample_db_values(
     *,
     k: int = 5,
     scan_limit: int = _VALUE_SCAN_LIMIT,
+    all_types: bool = False,
 ) -> dict[str, list[tuple[str, list[str]]]]:
-    """Fast bounded sample of up to k distinct non-empty text values per text column."""
+    """Fast bounded sample of up to k distinct non-empty values per text column.
+
+    all_types: sample every column (numbers, dates, points too), as the columns schema style shows.
+    """
     if k <= 0:
         return {}
     uri = f"file:{db_path.as_posix()}?mode=ro"
@@ -262,7 +273,7 @@ def sample_db_values(
             q_t = _quote_ident(tname)
             col_samples: list[tuple[str, list[str]]] = []
             for cname, ctype in cols:
-                if not _is_text_type(ctype):
+                if not all_types and not _is_text_type(ctype):
                     continue
                 q_c = _quote_ident(cname)
                 try:
@@ -331,6 +342,73 @@ def _render_values_lines(
     return "Sample values:\n" + "\n".join(lines)
 
 
+def _render_inferred_keys_line(join_keys: Sequence[JoinKey], selected_tables: list[str]) -> str:
+    selected = set(selected_tables)
+    conds = [
+        k.condition()
+        for k in join_keys
+        if not k.declared and k.table in selected and k.ref_table in selected
+    ]
+    if not conds:
+        return ""
+    return "INFERRED JOIN KEYS (not declared; matched by name and values): " + ", ".join(conds)
+
+
+def _render_column_lines(
+    schema,
+    selected_tables: list[str],
+    sampled: dict[str, list[tuple[str, list[str]]]],
+    join_keys: Sequence[JoinKey],
+) -> str:
+    """One line per column: type, the key it joins, and example values."""
+    selected = set(selected_tables)
+    pks: dict[str, list[str]] = {}
+    for pk in schema.primary_keys:
+        t, c = pk.split(".", 1)
+        pks.setdefault(t, []).append(c)
+    refs: dict[tuple[str, str], list[str]] = {}
+    composite: dict[str, list[str]] = {}
+    for k in join_keys:
+        if k.table not in selected or k.ref_table not in selected:
+            continue
+        if len(k.columns) == 1:
+            refs.setdefault((k.table, k.columns[0]), []).append(f"{k.ref_table}.{k.ref_columns[0]}")
+        else:
+            composite.setdefault(k.table, []).append(f"{k.ref_table} on ({', '.join(k.columns)})")
+
+    lines: list[str] = []
+    for tname in selected_tables:
+        head = f"Table {tname}"
+        if tname in pks:
+            head += f", primary key ({', '.join(pks[tname])})"
+        lines.append(head)
+        examples = dict(sampled.get(tname, []))
+        for cname, ctype in schema.tables[tname]:
+            line = f"  {cname} {ctype}"
+            if (tname, cname) in refs:
+                line += ", joins " + ", ".join(refs[(tname, cname)])
+            vals = examples.get(cname)
+            if vals:
+                shown = [repr(v) if _is_text_type(ctype) else v for v in vals]
+                line += "; e.g. " + ", ".join(shown)
+            lines.append(line)
+        for target in composite.get(tname, []):
+            lines.append(f"  joins {target}")
+
+    owners: dict[str, list[str]] = {}
+    for tname in selected_tables:
+        for cname, _ in schema.tables[tname]:
+            owners.setdefault(cname.lower(), []).append(tname)
+    shared = [
+        f"{name} ({', '.join(ts[:_MAX_SHARED_TABLES])}{', ...' if len(ts) > _MAX_SHARED_TABLES else ''})"
+        for name, ts in owners.items()
+        if len(ts) >= _SHARED_NAME_MIN_TABLES
+    ][:_MAX_SHARED_NAMES]
+    if shared:
+        lines.append("Column names on several tables: " + "; ".join(shared))
+    return "\n".join(lines)
+
+
 def render_spider2_schema(
     db_path: Path,
     schema,
@@ -340,25 +418,44 @@ def render_spider2_schema(
     max_chars: int = DEFAULT_MAX_SCHEMA_CHARS,
     values_cache: dict[str, dict[str, list[tuple[str, list[str]]]]] | None = None,
     external_knowledge_text: str = "",
+    schema_style: str = "keys",
+    join_keys: Sequence[JoinKey] | None = None,
 ) -> str:
-    """Render schema (+ optional stored values + external knowledge) within max_chars."""
+    """Render schema (+ optional stored values + external knowledge) within max_chars.
+
+    schema_style: "keys" (one line per table, the published prompt) or "columns" (one line
+    per column with its join key and examples of every type). join_keys: from
+    rl/join_keys.py; in "keys" the inferred ones are added as one line, in "columns" every
+    key is shown on its column. None leaves only the declared foreign keys.
+    """
+    if schema_style not in SCHEMA_STYLES:
+        raise ValueError(f"schema_style must be one of {SCHEMA_STYLES}, got {schema_style!r}")
     all_tables = list(schema.tables.keys())
+    all_types = schema_style == "columns"
+    keys = list(join_keys) if join_keys is not None else declared_join_keys(schema)
     sampled: dict[str, list[tuple[str, list[str]]]] = {}
     if value_samples > 0:
-        cache_key = f"{db_path.as_posix()}::{value_samples}"
+        cache_key = f"{db_path.as_posix()}::{value_samples}::{'all' if all_types else 'text'}"
         if values_cache is not None and cache_key in values_cache:
             sampled = values_cache[cache_key]
         else:
-            sampled = sample_db_values(db_path, schema.tables, k=value_samples)
+            sampled = sample_db_values(db_path, schema.tables, k=value_samples, all_types=all_types)
             if values_cache is not None:
                 values_cache[cache_key] = sampled
 
     def assemble(tables_subset: list[str], include_values: bool) -> str:
-        parts = [_render_table_lines(schema, tables_subset)]
+        if schema_style == "columns":
+            parts = [_render_column_lines(schema, tables_subset, sampled if include_values else {}, keys)]
+        else:
+            parts = [_render_table_lines(schema, tables_subset)]
+            if join_keys is not None:
+                inferred = _render_inferred_keys_line(keys, tables_subset)
+                if inferred:
+                    parts.append(inferred)
         omitted = [t for t in all_tables if t not in set(tables_subset)]
         if omitted:
             parts.append("Other tables (omitted for brevity): " + ", ".join(omitted))
-        if include_values and sampled:
+        if include_values and sampled and schema_style == "keys":
             vb = _render_values_lines(sampled, tables_subset)
             if vb:
                 parts.append(vb)
@@ -373,8 +470,8 @@ def render_spider2_schema(
     # Rank tables by lexical overlap with question + external knowledge.
     q_tokens = _tokenize(question + " " + external_knowledge_text)
     fk_neighbors: dict[str, set[str]] = {t: set() for t in all_tables}
-    for a, b in schema.foreign_keys:
-        ta, tb = a.split(".", 1)[0], b.split(".", 1)[0]
+    for k in keys:
+        ta, tb = k.table, k.ref_table
         if ta in fk_neighbors and tb in fk_neighbors:
             fk_neighbors[ta].add(tb)
             fk_neighbors[tb].add(ta)

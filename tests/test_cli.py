@@ -86,6 +86,35 @@ def test_eval_retry_defaults_are_the_published_run(monkeypatch: pytest.MonkeyPat
     assert seen["max_turns"] == 3
 
 
+def test_eval_spider2_passes_schema_style_join_keys_and_bind(monkeypatch: pytest.MonkeyPatch) -> None:
+    import rl.ops.spider2_eval as spider2_eval
+
+    seen: dict = {}
+    monkeypatch.setattr(spider2_eval, "run_spider2_eval", lambda _paths, **kw: seen.update(kw))
+    args = run.build_parser().parse_args(
+        [
+            "eval", "--main", "--dataset", "spider2-lite", "--retry", "--feedback", "bind",
+            "--schema-style", "columns", "--join-keys", "--values", "3",
+        ]  # fmt: skip
+    )
+    run.cmd_eval(args)
+    assert seen["feedback"] == "bind"
+    assert seen["schema_style"] == "columns"
+    assert seen["join_keys"] is True
+
+    seen.clear()
+    run.cmd_eval(run.build_parser().parse_args(["eval", "--main", "--dataset", "spider2-lite"]))
+    assert seen["schema_style"] == "keys" and seen["join_keys"] is False
+
+
+def test_schema_flags_are_rejected_on_spider() -> None:
+    for extra in (["--schema-style", "columns"], ["--join-keys"]):
+        args = run.build_parser().parse_args(["eval", "--main", *extra])
+        with pytest.raises(SystemExit) as exc:
+            run.cmd_eval(args)
+        assert exc.value.code == 2
+
+
 def test_eval_feedback_flag() -> None:
     parser = run.build_parser()
     assert parser.parse_args(["eval", "--main"]).feedback == "error"
