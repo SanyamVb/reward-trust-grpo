@@ -14,6 +14,8 @@ Both GRPO runs raise execution accuracy, and neither lowers valid-wrong. RL-Unsl
 
 A 95% interval on 1,034 questions is about ±3 points. A gap is treated as a difference only when the paired test has p < 0.05.
 
+The same arms, with no further training, are scored on Spider 2.0-Lite’s 135 SQLite tasks in [Spider 2.0-Lite (SQLite) zero-shot transfer](#spider-20-lite-sqlite-zero-shot-transfer). That run leaves out RL-TRL.
+
 ## Terms
 
 - **Execution accuracy**: share of questions where the model’s SQL runs and returns the same rows as the gold SQL.
@@ -136,6 +138,7 @@ SFT uses the same 128 questions, the same base, the same LoRA shape and 200 opti
 | Sandbox | `rl/sql_exec.py` |
 | SFT baseline | `rl/ops/sft.py` |
 | Held-out eval | `rl/ops/c9_eval.py` |
+| Spider 2.0-Lite eval | `rl/spider2_lite.py`, `rl/ops/spider2_eval.py` |
 | Retry messages | `rl/feedback.py`, `rl/ops/retry_eval.py` |
 | Stored values | `rl/schema_values.py` |
 | Paired comparison | `rl/ops/compare.py` |
@@ -150,11 +153,12 @@ requirements.txt           CPU base: tests and compare
 requirements-kaggle.txt    GPU stack, installed on top by `run.py setup --gpu` (Kaggle or Colab)
 rl/                        reward, sandbox, retry feedback, stored values, paths
 rl/ops/                    one module per run.py command (train, eval, retry, SFT, compare)
-tests/                     CPU tests for the reward, sandbox, feedback, values, SFT, compare, CLI
+tests/                     CPU tests for the reward, sandbox, feedback, values, SFT, compare, CLI, Spider 2.0-Lite
 data/                      fixed question list and the empty-gold filter report written by setup
 scripts/                   full_dev_as_slice.py: lets the retry eval read all 1,034 dev questions
 notebooks/kaggle.ipynb     quickstart: setup, tests, one GRPO step, a short 0.5B train
 notebooks/full_dev_*/      the Kaggle notebooks that produced the full-dev numbers, with their builders
+notebooks/spider2_lite/    the Kaggle notebook that queued the eight Spider 2.0-Lite arms
 results/full_dev/          predictions and summary for every scored arm (1,034 rows each)
 results/training/          metadata, reward curves and per-completion reward logs for each training run
 docs/figures/              the figures in this README
@@ -200,7 +204,7 @@ python run.py eval --main --retry --feedback error         # SQLite error text, 
 python run.py eval --main --retry --feedback hints_empty   # error, plus one schema line
 ```
 
-`--retry` and `--full-dev` are separate flags in the current CLI. The retry numbers in this document are the 1,034-question runs. The notebook cells below are how those commands were run.
+`--retry` and `--full-dev` are separate flags in the current CLI. The retry numbers in this document are the 1,034-question runs. The notebook cells below are how those commands were run. Spider 2.0-Lite is the same `eval` command with `--dataset spider2-lite`. The eight-arm flags and the 135-task results are in [Spider 2.0-Lite (SQLite) zero-shot transfer](#spider-20-lite-sqlite-zero-shot-transfer).
 
 ### On a Kaggle or Colab notebook
 
@@ -527,6 +531,79 @@ Base, SFT, RL-TRL and RL-Unsloth are all right on 529 questions and all wrong on
 | RL + values → + error retry | 15 | 0 | +15 | 6.1 × 10⁻⁵ |
 | RL + values → + hint retry | 28 | 0 | +28 | 7.5 × 10⁻⁹ |
 | + error retry → + hint retry | 14 | 1 | +13 | 0.00098 |
+
+## Spider 2.0-Lite (SQLite) zero-shot transfer
+
+Every arm in the results table except RL-TRL was scored again with no further training. The model is `Qwen/Qwen2.5-Coder-3B-Instruct`, 4-bit, plus the adapters already trained on 128 Spider questions. The set is every `local*` task in Spider 2.0-Lite: **135 questions**, 30 SQLite databases, 328 gold `exec_result` CSVs, and 69 external-knowledge documents. The question is whether a 3B model trained on Spider 1.0 still writes SQL that runs on these enterprise schemas, and whether stored values and a hint retry still move that number.
+
+### Setup
+
+Scoring is a stdlib port of the official Spider 2.0 evaluator (`rl/spider2_lite.py`, driven by `rl/ops/spider2_eval.py`). Floats match within an absolute tolerance of 1e-2. NaN and missing cells become 0. `condition_cols` keeps only the gold columns the metadata names. `ignore_order` compares rows as a multiset when the metadata says so. A task with more than one acceptable result is the file `instance_id.csv`, or the set `instance_id_a.csv`, `instance_id_b.csv`, and so on; any one match counts. That is why 135 tasks come with 328 gold CSVs. Each query runs in a read-only SQLite connection with a 30 second timeout. A statement that is not a single `SELECT`, `WITH`, or `VALUES` is rejected.
+
+The prompt is the same system prompt and question wrapper as the Spider eval. When a task names an external-knowledge document, that document is appended and cut at 1,500 characters. The schema text, document included, is cut at 8,000 characters. Tables are ranked by token overlap with the question and that document. A foreign-key neighbor of a chosen table is kept when it still fits. Text that still overflows is cut at 8,000 characters. Generation is greedy, up to 512 new tokens. The CPU suite is 117 tests and passed 117 (`python run.py test`).
+
+The numbers below are from Kaggle kernel `sanyamverma03/spider-2-0-lite-sqlite-eval-8-arms` version 1: two Tesla T4s, about 4 hours. The notebook that queued the eight arms is `notebooks/spider2_lite/spider2-lite-eval.ipynb`. The prediction files from that kernel are not in this repo.
+
+### How to run
+
+`setup` downloads Spider 1.0. Spider 2.0-Lite is a separate directory. Pass it with `--spider2-dir`, or set `SPIDER2_HOME`. On Kaggle the loader also checks `/kaggle/input/spider2-lite-sqlite` and `/kaggle/input/datasets/sanyamverma03/spider2-lite-sqlite`. The root contains `spider2-lite-local.jsonl` (or `spider2-lite.jsonl`), `resource/databases/spider2-localdb/<db>.sqlite`, `resource/documents/`, and `evaluation_suite/gold/exec_result/`.
+
+```bash
+python run.py eval --main --dataset spider2-lite \
+    [--spider2-dir <path>] [--values 5] \
+    [--retry --feedback error|hints|hints_empty] \
+    [--adapter <dir> --tag <name>] \
+    [--skip-base | --skip-rl] [--name <folder>] [--limit N]
+```
+
+`--main` loads the 3B model in 4-bit, the same load as the Spider dev eval. With no `--adapter`, an adapter arm loads `outputs/c10_unsloth_main/adapter` when that folder exists, and the tag defaults to `rl`. The arms in the table pass `--tag` and `--adapter` explicitly. `--skip-rl` scores only the base model. `--skip-base` scores only the adapter. `--values 5` appends the 5 most common stored values of each text column. `--retry` allows up to 3 turns (`--max-turns` defaults to 3) and fires only when the SQL cannot be parsed or SQLite returns an error. `--feedback error` sends that error text. `--feedback hints` adds one line from the schema: which table holds the column, or the closest real names for a made-up one. `--feedback hints_empty` is the hint retry in the table: that same line, and a query that returns no rows is also sent back. A query that runs and returns rows is left as it is. `--limit N` scores the first N tasks. Each arm writes `outputs/<name>/summary.json` and `predictions_<tag>.jsonl`. The default folder is `outputs/spider2_eval`, or `outputs/spider2_retry_eval` when `--retry` is set. The published numbers used one prompt per generate call.
+
+| Arm | Flags after `--main --dataset spider2-lite --spider2-dir <path>` |
+|---|---|
+| Base | `--skip-rl --name spider2_base` |
+| Base + values | `--skip-rl --values 5 --name spider2_base_values` |
+| SFT | `--skip-base --tag sft --adapter outputs/c13_sft_matched/adapter --name spider2_sft` |
+| Base + values + hint retry | `--skip-rl --values 5 --retry --feedback hints_empty --name spider2_base_values_hint_retry` |
+| RL-Unsloth | `--skip-base --tag rl_unsloth --adapter outputs/c10_unsloth_main/adapter --name spider2_rl_unsloth` |
+| RL-Unsloth + values | `--skip-base --tag rl_unsloth_values --values 5 --adapter outputs/c10_unsloth_main/adapter --name spider2_rl_unsloth_values` |
+| RL-Unsloth + values + error retry | `--skip-base --tag rl_unsloth_values_error_retry --values 5 --retry --feedback error --adapter outputs/c10_unsloth_main/adapter --name spider2_rl_unsloth_values_error_retry` |
+| RL-Unsloth + values + hint retry | `--skip-base --tag rl_unsloth_values_hint_retry --values 5 --retry --feedback hints_empty --adapter outputs/c10_unsloth_main/adapter --name spider2_rl_unsloth_values_hint_retry` |
+
+### Results
+
+n = 135. EX is execution accuracy: the SQL runs and matches a gold result. Exec-ok counts every query that ran, right or wrong. Valid-wrong ran and returned the wrong rows. Failed to run covers a missing parse, a SQLite error, a timeout, or a statement that is not a single read query. Attempts count every generation, including retries. Sec/q is wall-clock seconds per question on this kernel.
+
+| Arm | Tag | Correct of 135 | EX | Exec-ok | Failed to run | Valid-wrong | Attempts | Sec/q |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Base | `base` | 3 | 2.22% | 32 (23.7%) | 103 | 29 (21.5%) | 135 | 13.07 |
+| Base + values | `base_values` | 2 | 1.48% | 40 (29.6%) | 95 | 38 (28.2%) | 135 | 15.33 |
+| SFT | `sft` | 2 | 1.48% | 49 (36.3%) | 86 | 47 (34.8%) | 135 | 16.04 |
+| Base + values + hint retry | `base_values_hint_retry` | 3 | 2.22% | 63 (46.7%) | 72 | 60 (44.4%) | 317 (102 retried) | 37.78 |
+| RL-Unsloth | `rl_unsloth` | 3 | 2.22% | 35 (25.9%) | 100 | 32 (23.7%) | 135 | 15.71 |
+| RL-Unsloth + values | `rl_unsloth_values` | 3 | 2.22% | 43 (31.9%) | 92 | 40 (29.6%) | 135 | 17.28 |
+| RL-Unsloth + values + error retry | `rl_unsloth_values_error_retry` | 3 | 2.22% | 56 (41.5%) | 79 | 53 (39.3%) | 305 (89 retried) | 42.95 |
+| RL-Unsloth + values + hint retry | `rl_unsloth_values_hint_retry` | 4 | **2.96%** | 68 (**50.4%**) | 67 | 64 (47.4%) | 307 (98 retried) | 45.10 |
+
+### Diagnostics
+
+On the best arm, RL-Unsloth + values + hint retry, four tasks match gold: `local040`, `local058`, `local085`, `local264`. Zero of the 135 completions left a code fence unclosed, so the scorer saw a finished answer on every task. 67 queries fail to run. 46 of those 67 are `no such column` errors on wide schemas the 8,000-character cap had to shorten. 64 queries run and return the wrong rows.
+
+RL, stored values, and hint retry together take the SQL that runs from 23.7% on the base model to 50.4%, and that arm is also the most accurate (4 of 135, 2.96%). A single-turn 3B model trained on Spider 1.0 still hits a schema-linking and multi-step reasoning ceiling on this enterprise SQL.
+
+### Leaderboard
+
+The official leaderboard is [spider2-sql.github.io](https://spider2-sql.github.io/), for the Spider 2.0 paper ([arXiv:2411.07763](https://arxiv.org/abs/2411.07763), *Spider 2.0: Evaluating Language Models on Real-World Enterprise Text-to-SQL Workflows*). It reports one execution accuracy on all **547** tasks: BigQuery 214, Snowflake 198, SQLite 135. It publishes no SQLite-only split and no exec-ok or valid-wrong counts. The table in this section is the 135 SQLite tasks alone, so the two tables measure different sets.
+
+| System | Execution accuracy (547 tasks) |
+|---|---:|
+| SFT CodeS-15B | 0.73% |
+| DIN-SQL + GPT-4o | 1.46% |
+| CHESS + GPT-4o | 3.84% |
+| DAIL-SQL + GPT-4o | 5.68% |
+| Spider-Agent + Qwen2.5-Coder-32B-Instruct | 5.85% |
+| Tianqiong Data Agent + GLM 5.2 | 76.23% |
+
+The top multi-step agents sit around 60–76%. Tianqiong Data Agent + GLM 5.2 is the 76.23% entry. No 3B model is listed.
 
 ## What I would try next
 
