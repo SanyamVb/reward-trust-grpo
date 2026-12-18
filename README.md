@@ -586,7 +586,7 @@ n = 135. EX is execution accuracy: the SQL runs and matches a gold result. Exec-
 
 ### Diagnostics
 
-On the best arm, RL-Unsloth + values + hint retry, four tasks match gold: `local040`, `local058`, `local085`, `local264`. Zero of the 135 completions left a code fence unclosed, so the scorer saw a finished answer on every task. 67 queries fail to run. 46 of those 67 are `no such column` errors on wide schemas the 8,000-character cap had to shorten. 64 queries run and return the wrong rows.
+On the best arm, RL-Unsloth + values + hint retry, four tasks match gold: `local040`, `local058`, `local085`, `local264`. Zero of the 135 completions left a code fence unclosed, so the scorer saw a finished answer on every task. 67 queries fail to run. 46 of those 67 are `no such column` errors on wide schemas the 8,000-character cap had to shorten. 64 queries run and return the wrong rows. Per-task SQL, errors, and gold rows for that arm: [docs/spider2_best_arm_inspector.html](docs/spider2_best_arm_inspector.html).
 
 RL, stored values, and hint retry together take the SQL that runs from 23.7% on the base model to 50.4%, and that arm is also the most accurate (4 of 135, 2.96%). A single-turn 3B model trained on Spider 1.0 still hits a schema-linking and multi-step reasoning ceiling on this enterprise SQL.
 
