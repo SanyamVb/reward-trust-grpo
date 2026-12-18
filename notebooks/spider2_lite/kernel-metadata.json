@@ -1,0 +1,20 @@
+{
+  "id": "sanyamverma03/spider2-lite-eval",
+  "title": "Spider 2.0-Lite SQLite Eval (8 arms)",
+  "code_file": "spider2-lite-eval.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [],
+  "dataset_sources": [
+    "sanyamverma03/rl-unsloth-adapter",
+    "sanyamverma03/sft-matched-adapter",
+    "sanyamverma03/spider2-lite-sqlite"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": []
+}

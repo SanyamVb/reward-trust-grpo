@@ -1,0 +1,358 @@
+"""Spider 2.0-Lite SQLite evaluation (single-pass and self-correction retry).
+
+Callers: run.py eval --dataset spider2-lite [--retry] [--feedback ...] [--values K]
+Reads: Spider 2.0-Lite SQLite dataset (135 local* tasks, 30 SQLite DBs, gold CSVs),
+       optional LoRA adapter
+Writes: outputs/<name>/{summary.json, predictions_<tag>.jsonl}
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Callable
+
+from rl.feedback import FEEDBACK_MODES, check_answer
+from rl.ops.c9_eval import _check_tag, _generate, _generate_batch, _load_model
+from rl.ops.retry_eval import chosen_attempt, first_ran_attempt, run_turns
+from rl.paths import Paths, ensure_pythonpath, load_config
+from rl.spider2_lite import (
+    DEFAULT_MAX_SCHEMA_CHARS,
+    DEFAULT_TIMEOUT_S,
+    Spider2Example,
+    gold_exec_result_dir,
+    introspect_sqlite_schema,
+    load_external_knowledge,
+    load_spider2_sqlite_examples,
+    render_spider2_schema,
+    resolve_spider2_root,
+    score_spider2_sql,
+    spider2_db_path,
+)
+
+
+def _eval_spider2_arm(
+    *,
+    tag: str,
+    model_name: str,
+    smoke: bool,
+    cfg: dict,
+    examples: list[Spider2Example],
+    spider2_root: Path,
+    adapter_path: Path | None,
+    max_new_tokens: int,
+    out_dir: Path,
+    batch_size: int = 1,
+    value_samples: int = 0,
+    retry: bool = False,
+    max_turns: int = 3,
+    feedback: str = "error",
+    max_schema_chars: int = DEFAULT_MAX_SCHEMA_CHARS,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    generate_fn: Callable[[list[dict]], str] | None = None,
+) -> dict:
+    from text2sql.data import SYSTEM, build_prompt
+
+    gold_dir = gold_exec_result_dir(spider2_root)
+
+    model = tok = device = None
+    if generate_fn is None:
+        model, tok, device = _load_model(
+            model_name, smoke=smoke, cfg=cfg, adapter_path=adapter_path
+        )
+
+    pred_path = out_dir / f"predictions_{tag}.jsonl"
+    if pred_path.exists():
+        pred_path.unlink()
+
+    schemas_cache: dict[str, object] = {}
+    values_cache: dict[str, dict[str, list[tuple[str, list[str]]]]] = {}
+
+    def get_schema(db_id: str, db_file: Path):
+        if db_id not in schemas_cache:
+            schemas_cache[db_id] = introspect_sqlite_schema(db_file, db_id=db_id)
+        return schemas_cache[db_id]
+
+    def messages_for(ex: Spider2Example) -> list[dict]:
+        db_file = spider2_db_path(spider2_root, ex.db_id)
+        schema = get_schema(ex.db_id, db_file)
+        ek_text = load_external_knowledge(spider2_root, ex.external_knowledge)
+        schema_text = render_spider2_schema(
+            db_file,
+            schema,
+            ex.question,
+            value_samples=value_samples,
+            max_chars=max_schema_chars,
+            values_cache=values_cache,
+            external_knowledge_text=ek_text,
+        )
+        return [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": build_prompt(ex.question, schema_text)},
+        ]
+
+    n = 0
+    n_match = 0
+    n_exec = 0
+    n_format = 0
+    n_valid_wrong = 0
+    ladder_sum = 0.0
+    total_attempts = 0
+    retried_count = 0
+    t0 = time.time()
+
+    pending: list[str] = []
+    for i, ex in enumerate(examples):
+        db_file = spider2_db_path(spider2_root, ex.db_id)
+        schema = get_schema(ex.db_id, db_file)
+        msgs = messages_for(ex)
+
+        attempts_payload = None
+        chosen_turn = 1
+        if retry:
+            def _gen_one(m: list[dict]) -> str:
+                if generate_fn is not None:
+                    return generate_fn(m)
+                return _generate(model, tok, m, max_new_tokens=max_new_tokens, device=device)
+
+            def _check(comp: str):
+                return check_answer(
+                    db_file,
+                    comp,
+                    pred_timeout_s=min(timeout_s, 15.0),
+                    mode=feedback,
+                    tables=schema.tables,
+                )
+
+            attempts = run_turns(_gen_one, msgs, _check, max_turns=max_turns)
+            total_attempts += len(attempts)
+            if len(attempts) > 1:
+                retried_count += 1
+            chosen_idx = chosen_attempt(attempts)
+            chosen_turn = chosen_idx + 1
+            completion = attempts[chosen_idx].completion
+            attempts_payload = [
+                {"turn": idx + 1, "outcome": a.outcome, "completion": a.completion}
+                for idx, a in enumerate(attempts)
+            ]
+        else:
+            if generate_fn is not None:
+                completion = generate_fn(msgs)
+            else:
+                if not pending:
+                    chunk = examples[i : i + batch_size]
+                    pending = _generate_batch(
+                        model,
+                        tok,
+                        [messages_for(r) for r in chunk],
+                        max_new_tokens=max_new_tokens,
+                        device=device,
+                    )
+                completion = pending.pop(0)
+            total_attempts += 1
+
+        sc = score_spider2_sql(
+            completion,
+            db_file,
+            ex.instance_id,
+            gold_dir,
+            condition_cols=ex.condition_cols,
+            ignore_order=ex.ignore_order,
+            timeout_s=timeout_s,
+        )
+        n += 1
+        if sc.rows_match:
+            n_match += 1
+        if sc.exec_ok:
+            n_exec += 1
+        if sc.format > 0:
+            n_format += 1
+        if sc.exec_ok and not sc.rows_match:
+            n_valid_wrong += 1
+        ladder_sum += sc.ladder
+
+        rec = {
+            "tag": tag,
+            "i": i,
+            "index": ex.index,
+            "instance_id": ex.instance_id,
+            "db_id": ex.db_id,
+            "question": ex.question,
+            "completion": completion,
+            "parsed_sql": sc.parsed_sql,
+            "rows_match": sc.rows_match,
+            "exec_ok": sc.exec_ok,
+            "format": sc.format,
+            "ladder": sc.ladder,
+            "error": sc.error,
+            "error_type": sc.error_type,
+        }
+        if retry:
+            rec["chosen_turn"] = chosen_turn
+            rec["attempts"] = attempts_payload
+        with pred_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+
+        if (i + 1) % 15 == 0 or (i + 1) == len(examples):
+            elapsed = time.time() - t0
+            print(
+                f"[{tag}] {i + 1}/{len(examples)} match={n_match}/{n} "
+                f"({n_match / n:.3f}) exec_ok={n_exec}/{n} ({elapsed:.1f}s)",
+                flush=True,
+            )
+
+    seconds = round(time.time() - t0, 2)
+    peak_mem_gb = None
+    if model is not None:
+        import torch
+
+        if torch.cuda.is_available():
+            peak_mem_gb = round(torch.cuda.max_memory_allocated() / 1e9, 2)
+            del model
+            torch.cuda.empty_cache()
+
+    rate = n_match / n if n else 0.0
+    exec_rate = n_exec / n if n else 0.0
+    vw_rate = n_valid_wrong / n if n else 0.0
+    print(
+        f"SPIDER2_HEADLINE {tag:30s} {n_match:3d}/{n} = {rate:.4f}  "
+        f"runs {exec_rate:.3f}  valid-wrong {vw_rate:.3f}",
+        flush=True,
+    )
+
+    stats = {
+        "tag": tag,
+        "dataset": "spider2-lite-sqlite",
+        "n": n,
+        "correct": n_match,
+        "execution_accuracy": round(rate, 4),
+        "exec_ok_rate": round(exec_rate, 4),
+        "format_rate": round(n_format / n, 4) if n else 0.0,
+        "valid_wrong_rate": round(vw_rate, 4),
+        "mean_ladder": round(ladder_sum / n, 4) if n else 0.0,
+        "value_samples": value_samples,
+        "retry": retry,
+        "feedback": feedback if retry else None,
+        "max_turns": max_turns if retry else 1,
+        "total_attempts": total_attempts,
+        "retried_questions": retried_count,
+        "seconds": seconds,
+        "seconds_per_question": round(seconds / n, 2) if n else 0.0,
+        "peak_gpu_mem_gb": peak_mem_gb,
+        "adapter": str(adapter_path) if adapter_path else None,
+        "predictions": str(pred_path),
+    }
+    return stats
+
+
+def run_spider2_eval(
+    paths: Paths,
+    *,
+    spider2_dir: str | Path | None = None,
+    smoke: bool = True,
+    limit: int | None = None,
+    adapter: Path | None = None,
+    skip_base: bool = False,
+    skip_rl: bool = False,
+    out_name: str | None = None,
+    tag: str = "rl",
+    batch_size: int = 1,
+    value_samples: int = 0,
+    retry: bool = False,
+    max_turns: int = 3,
+    feedback: str = "error",
+    max_schema_chars: int = DEFAULT_MAX_SCHEMA_CHARS,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    generate_fn: Callable[[list[dict]], str] | None = None,
+) -> dict:
+    """Evaluate base and/or adapter arm(s) on Spider 2.0-Lite SQLite (135 local* tasks)."""
+    ensure_pythonpath()
+    if feedback not in FEEDBACK_MODES:
+        raise ValueError(f"Unknown feedback mode {feedback!r}; choose from {FEEDBACK_MODES}")
+    if not skip_rl:
+        tag = _check_tag(tag)
+    if skip_base and skip_rl:
+        raise ValueError("Cannot pass both --skip-base and --skip-rl")
+
+    cfg = load_config()
+    model_name = cfg["model"]["smoke" if smoke else "main"]
+    max_new_tokens = int(cfg.get("grpo", {}).get("max_completion_length", 256))
+    # Spider 2.0 queries often use CTEs / window functions; allow at least 512 tokens.
+    max_new_tokens = max(max_new_tokens, 512)
+
+    spider2_root = resolve_spider2_root(spider2_dir)
+    examples = load_spider2_sqlite_examples(spider2_root, limit=limit)
+    if not examples:
+        raise RuntimeError(f"No local* Spider 2.0-Lite examples found in {spider2_root}")
+
+    default_name = "spider2_retry_eval" if retry else "spider2_eval"
+    out_dir = paths.outputs / (out_name or default_name)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    adapter_path = adapter
+    if not skip_rl and adapter_path is None:
+        default_adapter = paths.outputs / "c10_unsloth_main" / "adapter"
+        if default_adapter.is_dir():
+            adapter_path = default_adapter
+
+    summary: dict = {
+        "dataset": "spider2-lite-sqlite",
+        "spider2_root": str(spider2_root),
+        "model": model_name,
+        "smoke": smoke,
+        "n_examples": len(examples),
+        "value_samples": value_samples,
+        "retry": retry,
+        "feedback": feedback if retry else None,
+        "max_turns": max_turns if retry else 1,
+        "max_new_tokens": max_new_tokens,
+        "arms": {},
+    }
+
+    if not skip_base:
+        summary["arms"]["base"] = _eval_spider2_arm(
+            tag="base",
+            model_name=model_name,
+            smoke=smoke,
+            cfg=cfg,
+            examples=examples,
+            spider2_root=spider2_root,
+            adapter_path=None,
+            max_new_tokens=max_new_tokens,
+            out_dir=out_dir,
+            batch_size=batch_size,
+            value_samples=value_samples,
+            retry=retry,
+            max_turns=max_turns,
+            feedback=feedback,
+            max_schema_chars=max_schema_chars,
+            timeout_s=timeout_s,
+            generate_fn=generate_fn,
+        )
+
+    if not skip_rl:
+        summary["arms"][tag] = _eval_spider2_arm(
+            tag=tag,
+            model_name=model_name,
+            smoke=smoke,
+            cfg=cfg,
+            examples=examples,
+            spider2_root=spider2_root,
+            adapter_path=adapter_path,
+            max_new_tokens=max_new_tokens,
+            out_dir=out_dir,
+            batch_size=batch_size,
+            value_samples=value_samples,
+            retry=retry,
+            max_turns=max_turns,
+            feedback=feedback,
+            max_schema_chars=max_schema_chars,
+            timeout_s=timeout_s,
+            generate_fn=generate_fn,
+        )
+
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    return summary
+

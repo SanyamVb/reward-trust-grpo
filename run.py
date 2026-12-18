@@ -152,9 +152,33 @@ def cmd_eval(args: argparse.Namespace) -> None:
 
     adapter = Path(args.adapter) if args.adapter else None
     retry = getattr(args, "retry", False)
+    dataset = getattr(args, "dataset", "spider")
     if args.feedback != "error" and not retry:
         print("--feedback only applies with --retry")
         raise SystemExit(2)
+    if dataset == "spider2-lite":
+        if retry and args.batch_size != 1:
+            print("--batch-size is not supported with --retry")
+            raise SystemExit(2)
+        from rl.ops.spider2_eval import run_spider2_eval
+
+        run_spider2_eval(
+            _paths(),
+            spider2_dir=args.spider2_dir,
+            smoke=not args.main,
+            limit=args.limit,
+            adapter=adapter,
+            skip_base=args.skip_base,
+            skip_rl=args.skip_rl,
+            out_name=args.name,
+            tag=args.tag,
+            batch_size=args.batch_size,
+            value_samples=args.values,
+            retry=retry,
+            max_turns=args.max_turns,
+            feedback=args.feedback,
+        )
+        return
     if retry:
         if args.full_dev or args.batch_size != 1:
             print("--full-dev and --batch-size are not supported with --retry")
@@ -314,6 +338,17 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="K",
         help="Training-free grounding: show up to K stored values per text column in the "
         "prompt (default 0, the published prompt)",
+    )
+    sp.add_argument(
+        "--dataset",
+        choices=["spider", "spider2-lite"],
+        default="spider",
+        help="Evaluation benchmark: spider (default) or spider2-lite (135 SQLite local* tasks)",
+    )
+    sp.add_argument(
+        "--spider2-dir",
+        default=None,
+        help="Path to Spider 2.0-Lite SQLite dataset root (auto-detects Kaggle input or $SPIDER2_HOME)",
     )
     sp.set_defaults(func=cmd_eval)
 
