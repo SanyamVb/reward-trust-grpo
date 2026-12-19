@@ -1,10 +1,10 @@
 """Spider 2.0-Lite SQLite evaluation (single-pass and self-correction retry).
 
 Callers: run.py eval --dataset spider2-lite [--retry] [--feedback ...] [--values K]
-         [--schema-style keys|columns] [--join-keys]
+         [--schema-style keys|columns] [--join-keys] [--retrieve lexical --retrieve-k K]
 Reads: Spider 2.0-Lite SQLite dataset (135 local* tasks, 30 SQLite DBs, gold CSVs),
-       optional LoRA adapter
-Writes: outputs/<name>/{summary.json, predictions_<tag>.jsonl}
+       optional LoRA adapter, cached DB profiles with --retrieve (built on first use)
+Writes: outputs/<name>/{summary.json, predictions_<tag>.jsonl}; <profile_dir>/<db>.json
 """
 
 from __future__ import annotations
@@ -15,14 +15,19 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from rl.db_profile import DbProfile, load_or_build_profile
 from rl.feedback import FEEDBACK_MODES, check_answer
 from rl.join_keys import JoinKey, infer_join_keys
+from rl.ops.db_profiles import PROFILE_SUBDIR
+from rl.schema_retrieve import RETRIEVE_MODES, Retrieval, retrieve
 from rl.ops.c9_eval import _check_tag, _generate, _generate_batch, _load_model
 from rl.ops.retry_eval import chosen_attempt, first_ran_attempt, run_turns
 from rl.paths import Paths, ensure_pythonpath, load_config
 from rl.spider2_lite import (
+    DEFAULT_MAX_DOC_CHARS,
     DEFAULT_MAX_SCHEMA_CHARS,
     DEFAULT_TIMEOUT_S,
+    RETRIEVE_MAX_DOC_CHARS,
     SCHEMA_STYLES,
     Spider2Example,
     gold_exec_result_dir,
@@ -34,6 +39,13 @@ from rl.spider2_lite import (
     score_spider2_sql,
     spider2_db_path,
 )
+
+
+def _check_retrieve(mode: str, k: int) -> None:
+    if mode not in RETRIEVE_MODES:
+        raise ValueError(f"Unknown retrieve mode {mode!r}; choose from {RETRIEVE_MODES}")
+    if k < 1:
+        raise ValueError(f"retrieve_k must be at least 1, got {k}")
 
 
 def _eval_spider2_arm(
@@ -57,9 +69,16 @@ def _eval_spider2_arm(
     generate_fn: Callable[[list[dict]], str] | None = None,
     schema_style: str = "keys",
     join_keys: bool = False,
+    retrieve_mode: str = "off",
+    retrieve_k: int = 12,
+    profile_dir: Path | None = None,
 ) -> dict:
     from text2sql.data import SYSTEM, build_prompt
 
+    _check_retrieve(retrieve_mode, retrieve_k)
+    use_retrieval = retrieve_mode != "off"
+    if use_retrieval and profile_dir is None:
+        raise ValueError("--retrieve needs a profile_dir")
     gold_dir = gold_exec_result_dir(spider2_root)
 
     model = tok = device = None
@@ -82,15 +101,42 @@ def _eval_spider2_arm(
             schemas_cache[db_id] = introspect_sqlite_schema(db_file, db_id=db_id)
         return schemas_cache[db_id]
 
+    profiles_cache: dict[str, DbProfile] = {}
+    retrieval_cache: dict[str, Retrieval] = {}
+
     def get_joins(db_id: str, db_file: Path) -> list[JoinKey]:
         if db_id not in joins_cache:
             joins_cache[db_id] = infer_join_keys(db_file, get_schema(db_id, db_file))
         return joins_cache[db_id]
 
+    def get_profile(db_id: str, db_file: Path) -> DbProfile:
+        if db_id not in profiles_cache:
+            profiles_cache[db_id] = load_or_build_profile(db_file, db_id, profile_dir)
+        return profiles_cache[db_id]
+
+    def doc_for(ex: Spider2Example) -> str:
+        cap = RETRIEVE_MAX_DOC_CHARS if use_retrieval else DEFAULT_MAX_DOC_CHARS
+        return load_external_knowledge(spider2_root, ex.external_knowledge, max_chars=cap)
+
+    def get_retrieval(ex: Spider2Example, db_file: Path) -> Retrieval | None:
+        if not use_retrieval:
+            return None
+        if ex.instance_id not in retrieval_cache:
+            profile = get_profile(ex.db_id, db_file)
+            retrieval_cache[ex.instance_id] = retrieve(
+                ex.question, doc_for(ex), profile, db_path=db_file, k=retrieve_k
+            )
+        return retrieval_cache[ex.instance_id]
+
+    def keys_for(db_id: str, db_file: Path, wanted: bool) -> list[JoinKey] | None:
+        """Confirmed join keys: the profile's with --retrieve, else inferred if wanted."""
+        if use_retrieval:
+            return get_profile(db_id, db_file).join_keys
+        return get_joins(db_id, db_file) if wanted else None
+
     def messages_for(ex: Spider2Example) -> list[dict]:
         db_file = spider2_db_path(spider2_root, ex.db_id)
         schema = get_schema(ex.db_id, db_file)
-        ek_text = load_external_knowledge(spider2_root, ex.external_knowledge)
         schema_text = render_spider2_schema(
             db_file,
             schema,
@@ -98,9 +144,10 @@ def _eval_spider2_arm(
             value_samples=value_samples,
             max_chars=max_schema_chars,
             values_cache=values_cache,
-            external_knowledge_text=ek_text,
+            external_knowledge_text=doc_for(ex),
             schema_style=schema_style,
-            join_keys=get_joins(ex.db_id, db_file) if join_keys else None,
+            join_keys=keys_for(ex.db_id, db_file, join_keys),
+            retrieval=get_retrieval(ex, db_file),
         )
         return [
             {"role": "system", "content": SYSTEM},
@@ -138,7 +185,8 @@ def _eval_spider2_arm(
                     pred_timeout_s=min(timeout_s, 15.0),
                     mode=feedback,
                     tables=schema.tables,
-                    joins=get_joins(ex.db_id, db_file) if feedback == "bind" else (),
+                    joins=(keys_for(ex.db_id, db_file, True) or []) if feedback == "bind" else (),
+                    retrieval=get_retrieval(ex, db_file),
                 )
 
             attempts = run_turns(_gen_one, msgs, _check, max_turns=max_turns)
@@ -250,6 +298,8 @@ def _eval_spider2_arm(
         "value_samples": value_samples,
         "schema_style": schema_style,
         "join_keys": join_keys,
+        "retrieve": retrieve_mode,
+        "retrieve_k": retrieve_k if use_retrieval else None,
         "retry": retry,
         "feedback": feedback if retry else None,
         "max_turns": max_turns if retry else 1,
@@ -285,17 +335,25 @@ def run_spider2_eval(
     generate_fn: Callable[[list[dict]], str] | None = None,
     schema_style: str = "keys",
     join_keys: bool = False,
+    retrieve_mode: str = "off",
+    retrieve_k: int = 12,
+    profile_dir: Path | None = None,
 ) -> dict:
     """Evaluate base and/or adapter arm(s) on Spider 2.0-Lite SQLite (135 local* tasks).
 
     schema_style: "keys" (published prompt) or "columns". join_keys: add keys inferred
-    from the data to the prompt (rl/join_keys.py).
+    from the data to the prompt (rl/join_keys.py). retrieve_mode "lexical": lead the prompt
+    with the question's retrieved columns and joins (rl/schema_retrieve.py) and the whole
+    external document, and suggest them in "bind" feedback; profiles are cached in
+    profile_dir (default outputs/profiles).
     """
     ensure_pythonpath()
     if feedback not in FEEDBACK_MODES:
         raise ValueError(f"Unknown feedback mode {feedback!r}; choose from {FEEDBACK_MODES}")
     if schema_style not in SCHEMA_STYLES:
         raise ValueError(f"Unknown schema style {schema_style!r}; choose from {SCHEMA_STYLES}")
+    _check_retrieve(retrieve_mode, retrieve_k)
+    profile_dir = Path(profile_dir) if profile_dir else paths.outputs / PROFILE_SUBDIR
     if not skip_rl:
         tag = _check_tag(tag)
     if skip_base and skip_rl:
@@ -331,6 +389,8 @@ def run_spider2_eval(
         "value_samples": value_samples,
         "schema_style": schema_style,
         "join_keys": join_keys,
+        "retrieve": retrieve_mode,
+        "retrieve_k": retrieve_k if retrieve_mode != "off" else None,
         "retry": retry,
         "feedback": feedback if retry else None,
         "max_turns": max_turns if retry else 1,
@@ -359,6 +419,9 @@ def run_spider2_eval(
             generate_fn=generate_fn,
             schema_style=schema_style,
             join_keys=join_keys,
+            retrieve_mode=retrieve_mode,
+            retrieve_k=retrieve_k,
+            profile_dir=profile_dir,
         )
 
     if not skip_rl:
@@ -382,6 +445,9 @@ def run_spider2_eval(
             generate_fn=generate_fn,
             schema_style=schema_style,
             join_keys=join_keys,
+            retrieve_mode=retrieve_mode,
+            retrieve_k=retrieve_k,
+            profile_dir=profile_dir,
         )
 
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

@@ -1,6 +1,7 @@
 """Inference-time DB feedback for self-correction retries.
 
-Callers: rl/ops/retry_eval.py, tests/test_feedback.py, tests/test_retry_loop.py.
+Callers: rl/ops/retry_eval.py, rl/ops/spider2_eval.py, tests/test_feedback.py,
+tests/test_retry_loop.py.
 Feedback is only what a real agent would see from the database, the schema, or the
 format check. Never gold SQL or gold rows.
 
@@ -26,6 +27,7 @@ from pathlib import Path
 
 from rl.join_keys import JoinKey, join_path
 from rl.reward import extract_sql
+from rl.schema_retrieve import Retrieval, RetrievedColumn, column_ref, example_values, name_words
 from rl.sql_exec import PRED_TIMEOUT_S, execute_sql
 
 FEEDBACK_MODES = ("error", "hints", "hints_empty", "bind")
@@ -76,6 +78,8 @@ _NOT_ALIAS = {
 MAX_SUGGESTIONS = 4
 MAX_UNRESOLVED = 8
 MAX_LISTED_COLUMNS = 25
+MAX_RETRIEVED_FITS = 3
+_FIT_MIN_RATIO = 0.6
 
 
 @dataclass(frozen=True)
@@ -335,10 +339,47 @@ def _bind_item(ref: str, sql: str, tables: Tables, joins: Sequence[JoinKey]) -> 
     return f"{ref}: " + " ".join(parts), False
 
 
+def _retrieved_fits(column: str, retrieval: Retrieval) -> list[RetrievedColumn]:
+    """Retrieved columns closest to a bad name: shared name words, then spelling; else the top ones."""
+    want = set(name_words(column))
+    flat = column.lower().replace("_", "")
+    scored = []
+    for i, rc in enumerate(retrieval.columns):
+        shared = len(want & set(name_words(rc.column)))
+        in_table = len(want & set(name_words(rc.table)))
+        ratio = difflib.SequenceMatcher(None, flat, rc.column.lower().replace("_", "")).ratio()
+        if shared or in_table or ratio >= _FIT_MIN_RATIO:
+            scored.append(((-shared, -in_table, -ratio, i), rc))
+    if not scored:
+        return retrieval.columns[:MAX_RETRIEVED_FITS]
+    return [rc for _, rc in sorted(scored, key=lambda item: item[0])[:MAX_RETRIEVED_FITS]]
+
+
+def _fit_note(column: str, retrieval: Retrieval) -> str:
+    def shown(rc: RetrievedColumn) -> str:
+        vals = example_values(rc, 2)
+        about = ", ".join(p for p in (rc.type, "e.g. " + ", ".join(vals) if vals else "") if p)
+        return f"`{column_ref(rc)}`" + (f" ({about})" if about else "")
+
+    fits = _retrieved_fits(column, retrieval)
+    if not fits:
+        return ""
+    return " Columns found for this question that may fit: " + ", ".join(shown(rc) for rc in fits) + "."
+
+
 def bind_feedback(
-    db_path: str | Path, sql: str, error: str, tables: Tables, joins: Sequence[JoinKey] = ()
+    db_path: str | Path,
+    sql: str,
+    error: str,
+    tables: Tables,
+    joins: Sequence[JoinKey] = (),
+    retrieval: Retrieval | None = None,
 ) -> str | None:
-    """BIND_FEEDBACK for a query that failed on a missing column, or None for other errors."""
+    """BIND_FEEDBACK for a query that failed on a missing column, or None for other errors.
+
+    retrieval: from rl/schema_retrieve.py; each item also names the retrieved columns that
+    best fit the bad name. Advice only: it never decides whether a query is retried.
+    """
     if not error.lower().startswith("no such column:"):
         return None
     refs, other = unresolved_columns(db_path, sql)
@@ -348,6 +389,8 @@ def bind_feedback(
     invented = False
     for ref in refs:
         line, no_owner = _bind_item(ref, sql, tables, joins)
+        if retrieval is not None:
+            line += _fit_note(ref.rpartition(".")[2], retrieval)
         lines.append(f"- {line}")
         invented = invented or no_owner
     items = "\n".join(lines)
@@ -374,6 +417,7 @@ def check_answer(
     mode: str = "error",
     tables: Tables | None = None,
     joins: Sequence[JoinKey] = (),
+    retrieval: Retrieval | None = None,
 ) -> Feedback | None:
     """What to send back for a retry, or None when the answer stands.
 
@@ -381,6 +425,7 @@ def check_answer(
     in "error" and "hints" any result, in "hints_empty" and "bind" any result with rows.
     tables: the question's schema; needed for the hint modes. joins: join keys for the
     "bind" mode's join paths (rl/join_keys.py); without them it names the owning table only.
+    retrieval: the question's retrieved columns, suggested by "bind" for unresolved names.
     """
     if mode not in FEEDBACK_MODES:
         raise ValueError(f"feedback mode must be one of {FEEDBACK_MODES}, got {mode!r}")
@@ -393,7 +438,7 @@ def check_answer(
     if not res.ok:
         err = res.error_msg or res.error_type or "unknown error"
         if mode == "bind":
-            text = bind_feedback(db_path, sql, err, tables, joins)
+            text = bind_feedback(db_path, sql, err, tables, joins, retrieval)
             if text:
                 return Feedback("error", text)
         hint = error_hint(err, sql, tables) if mode != "error" else None
@@ -413,9 +458,11 @@ def feedback_for(
     mode: str = "error",
     tables: Tables | None = None,
     joins: Sequence[JoinKey] = (),
+    retrieval: Retrieval | None = None,
 ) -> str | None:
     """Feedback text for a retry, or None if the answer stands. See check_answer."""
     fb = check_answer(
-        db_path, completion, pred_timeout_s=pred_timeout_s, mode=mode, tables=tables, joins=joins
+        db_path, completion, pred_timeout_s=pred_timeout_s, mode=mode, tables=tables, joins=joins,
+        retrieval=retrieval,
     )
     return fb.text if fb else None

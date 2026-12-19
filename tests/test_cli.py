@@ -107,6 +107,35 @@ def test_eval_spider2_passes_schema_style_join_keys_and_bind(monkeypatch: pytest
     assert seen["schema_style"] == "keys" and seen["join_keys"] is False
 
 
+def test_eval_spider2_passes_retrieve_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    import rl.ops.spider2_eval as spider2_eval
+
+    seen: dict = {}
+    monkeypatch.setattr(spider2_eval, "run_spider2_eval", lambda _paths, **kw: seen.update(kw))
+    run.cmd_eval(run.build_parser().parse_args(["eval", "--main", "--dataset", "spider2-lite"]))
+    assert seen["retrieve_mode"] == "off" and seen["retrieve_k"] == 12 and seen["profile_dir"] is None
+
+    seen.clear()
+    args = run.build_parser().parse_args(
+        [
+            "eval", "--main", "--dataset", "spider2-lite", "--retrieve", "lexical", "--retrieve-k", "8",
+            "--profile-dir", "/tmp/profiles",
+        ]  # fmt: skip
+    )
+    run.cmd_eval(args)
+    assert seen["retrieve_mode"] == "lexical" and seen["retrieve_k"] == 8
+    assert seen["profile_dir"] == Path("/tmp/profiles")
+
+
+def test_retrieve_flags_are_validated() -> None:
+    for extra in (["--retrieve", "lexical"], ["--dataset", "spider2-lite", "--retrieve-k", "0"]):
+        with pytest.raises(SystemExit) as exc:
+            run.cmd_eval(run.build_parser().parse_args(["eval", "--main", *extra]))
+        assert exc.value.code == 2
+    with pytest.raises(SystemExit):
+        run.build_parser().parse_args(["eval", "--retrieve", "dense"])
+
+
 def test_schema_flags_are_rejected_on_spider() -> None:
     for extra in (["--schema-style", "columns"], ["--join-keys"]):
         args = run.build_parser().parse_args(["eval", "--main", *extra])
@@ -217,3 +246,35 @@ def test_compare_collects_arms_in_order() -> None:
     assert with_cost.train == ["sft=c13_sft_matched"]
     with pytest.raises(SystemExit):
         run.build_parser().parse_args(["compare"])
+
+
+def test_profile_builds_and_caches_each_db(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+    import sqlite3
+
+    root = tmp_path / "spider2"
+    db_dir = root / "resource" / "databases" / "spider2-localdb"
+    db_dir.mkdir(parents=True)
+    conn = sqlite3.connect(db_dir / "shop.sqlite")
+    conn.executescript(
+        "CREATE TABLE customers (id INTEGER, name TEXT); CREATE TABLE orders (customer_id INTEGER);"
+        "INSERT INTO customers VALUES (1, 'Ann'), (2, 'Bo'); INSERT INTO orders VALUES (1), (2), (1);"
+    )
+    conn.close()
+    tasks = [{"instance_id": f"local00{i}", "db": "shop", "question": "q"} for i in (1, 2)]
+    (root / "spider2-lite-local.jsonl").write_text("\n".join(json.dumps(t) for t in tasks), encoding="utf-8")
+    out = tmp_path / "profiles"
+    args = run.build_parser().parse_args(
+        ["profile", "--dataset", "spider2-lite", "--spider2-dir", str(root), "--profile-dir", str(out)]
+    )
+    run.cmd_profile(args)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("shop: 3 columns, 1 join keys, ")
+    assert json.loads((out / "shop.json").read_text())["db_id"] == "shop"
+
+
+def test_profile_defaults() -> None:
+    args = run.build_parser().parse_args(["profile"])
+    assert args.dataset == "spider2-lite" and args.profile_dir is None and args.spider2_dir is None
+    with pytest.raises(SystemExit):
+        run.build_parser().parse_args(["profile", "--dataset", "spider"])

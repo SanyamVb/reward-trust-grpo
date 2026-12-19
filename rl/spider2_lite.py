@@ -22,19 +22,26 @@ import sqlite3
 import tempfile
 import time
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from rl.join_keys import JoinKey, declared_join_keys
 from rl.reward import extract_sql
+from rl.schema_retrieve import Retrieval, RetrievedColumn, column_ref, example_values, sql_name
 from rl.sql_exec import strip_sql
 
 DEFAULT_TIMEOUT_S = 30.0
 DEFAULT_MAX_ROWS = 50_000
 DEFAULT_MAX_SCHEMA_CHARS = 8_000
 DEFAULT_MAX_DOC_CHARS = 1_500
+# With --retrieve the document goes right after the lead block and is never cut by the schema.
+RETRIEVE_MAX_DOC_CHARS = 6_000
+LEAD_VALUES = 3
+_TRUNC_MARK = "\n... (truncated)"
+_DOC_TRUNC_MARK = "... (document truncated)"
+_DOC_HEADER = "External knowledge:\n"
 _VALUE_SCAN_LIMIT = 2_000
 _MAX_VALUE_LEN = 40
 
@@ -409,6 +416,115 @@ def _render_column_lines(
     return "\n".join(lines)
 
 
+def _rank_tables(schema, keys: Sequence[JoinKey], text: str) -> tuple[list[str], dict[str, set[str]]]:
+    """Tables by lexical overlap with text (then fewest columns), and each one's join neighbours."""
+    all_tables = list(schema.tables.keys())
+    q_tokens = _tokenize(text)
+    fk_neighbors: dict[str, set[str]] = {t: set() for t in all_tables}
+    for k in keys:
+        ta, tb = k.table, k.ref_table
+        if ta in fk_neighbors and tb in fk_neighbors:
+            fk_neighbors[ta].add(tb)
+            fk_neighbors[tb].add(ta)
+
+    scores: dict[str, int] = {}
+    for tname in all_tables:
+        t_tokens = _tokenize(tname)
+        for cname, _ in schema.tables[tname]:
+            t_tokens |= _tokenize(cname)
+        scores[tname] = len(q_tokens & t_tokens)
+
+    ranked = sorted(all_tables, key=lambda t: (-scores[t], len(schema.tables[t]), t))
+    return ranked, fk_neighbors
+
+
+def _join_condition(k: JoinKey) -> str:
+    """JoinKey.condition() with every identifier written as SQL needs it."""
+    a, b = sql_name(k.table), sql_name(k.ref_table)
+    return " AND ".join(f"{a}.{sql_name(c)} = {b}.{sql_name(r)}" for c, r in zip(k.columns, k.ref_columns))
+
+
+def _lead_line(rc: RetrievedColumn) -> str:
+    line = f"  {column_ref(rc)}"
+    kinds = ", ".join(dict.fromkeys(p for p in (rc.type, rc.shape) if p))
+    if kinds:
+        line += f" {kinds}"
+    vals = example_values(rc, LEAD_VALUES)
+    if vals:
+        line += "; e.g. " + ", ".join(vals)
+    return line
+
+
+def _lead_block(retrieval: Retrieval) -> str:
+    if not retrieval.columns:
+        return ""
+    lines = ["Relevant columns for this question:", *(_lead_line(rc) for rc in retrieval.columns)]
+    if retrieval.joins:
+        lines.append("Join them with:")
+        lines.extend(f"  {_join_condition(k)}" for k in retrieval.joins)
+    return "\n".join(lines)
+
+
+def _cut_lines(text: str, limit: int, marker: str) -> str:
+    """Leading whole lines of text, then marker, within limit chars.
+
+    When not even the first line fits, it is cut at a word boundary instead.
+    """
+    kept: list[str] = []
+    size = len(marker)
+    for line in text.splitlines():
+        if size + len(line) + 1 > limit:
+            if not kept:
+                room = line[: max(limit - len(marker) - 1, 0)]
+                part = room.rsplit(" ", 1)[0] if " " in room else room
+                kept = [part] if part.strip() else []
+            break
+        kept.append(line)
+        size += len(line) + 1
+    return "\n".join(kept + [marker])
+
+
+def _render_retrieved(
+    retrieval: Retrieval,
+    doc: str,
+    ranked: list[str],
+    assemble: Callable[[list[str]], str],
+    max_chars: int,
+) -> str:
+    """Lead block, the document, then as many schema tables as fit, retrieved tables first.
+
+    Only the schema tables give way to the budget; the document is cut at a line boundary
+    only when the lead block and the document alone do not fit.
+    """
+    head = _retrieved_head(_lead_block(retrieval), doc, max_chars)
+    in_schema = set(ranked)
+    first = [t for t in dict.fromkeys(rc.table for rc in retrieval.columns) if t in in_schema]
+    order = first + [t for t in ranked if t not in set(first)]
+    budget = max_chars - len(head) - 1 if head else max_chars
+    n = len(order)
+    while n > 1 and len(assemble(order[:n])) > budget:
+        n -= 1
+    body = assemble(order[:n])
+    if len(body) > budget:
+        body = body[: budget - 20].rstrip() + _TRUNC_MARK if budget > 20 else ""
+    return "\n".join(p for p in (head, body) if p)
+
+
+def _retrieved_head(lead: str, doc: str, max_chars: int) -> str:
+    """The lead block and the whole document, the document cut by lines only if both overflow."""
+    prefix = lead + "\n" if lead else ""
+    if not doc:
+        head = lead
+    elif len(prefix) + len(_DOC_HEADER) + len(doc) <= max_chars:
+        head = prefix + _DOC_HEADER + doc
+    else:
+        room = max_chars - len(prefix) - len(_DOC_HEADER)
+        head = prefix + _DOC_HEADER + _cut_lines(doc, room, _DOC_TRUNC_MARK)
+    if len(head) > max_chars:
+        head = _cut_lines(head, max_chars, _TRUNC_MARK.strip())
+    return head
+
+
 def render_spider2_schema(
     db_path: Path,
     schema,
@@ -420,6 +536,7 @@ def render_spider2_schema(
     external_knowledge_text: str = "",
     schema_style: str = "keys",
     join_keys: Sequence[JoinKey] | None = None,
+    retrieval: Retrieval | None = None,
 ) -> str:
     """Render schema (+ optional stored values + external knowledge) within max_chars.
 
@@ -427,6 +544,8 @@ def render_spider2_schema(
     per column with its join key and examples of every type). join_keys: from
     rl/join_keys.py; in "keys" the inferred ones are added as one line, in "columns" every
     key is shown on its column. None leaves only the declared foreign keys.
+    retrieval: from rl/schema_retrieve.py; puts its columns and joins first, then the whole
+    external knowledge, then the schema with the retrieved tables first (see _render_retrieved).
     """
     if schema_style not in SCHEMA_STYLES:
         raise ValueError(f"schema_style must be one of {SCHEMA_STYLES}, got {schema_style!r}")
@@ -443,7 +562,7 @@ def render_spider2_schema(
             if values_cache is not None:
                 values_cache[cache_key] = sampled
 
-    def assemble(tables_subset: list[str], include_values: bool) -> str:
+    def assemble(tables_subset: list[str], include_values: bool, ek: str = external_knowledge_text) -> str:
         if schema_style == "columns":
             parts = [_render_column_lines(schema, tables_subset, sampled if include_values else {}, keys)]
         else:
@@ -459,31 +578,25 @@ def render_spider2_schema(
             vb = _render_values_lines(sampled, tables_subset)
             if vb:
                 parts.append(vb)
-        if external_knowledge_text:
-            parts.append("External knowledge:\n" + external_knowledge_text)
+        if ek:
+            parts.append("External knowledge:\n" + ek)
         return "\n".join(parts)
+
+    if retrieval is not None:
+        ranked, _ = _rank_tables(schema, keys, question + " " + external_knowledge_text)
+        return _render_retrieved(
+            retrieval,
+            external_knowledge_text,
+            ranked,
+            lambda tables: assemble(tables, value_samples > 0, ""),
+            max_chars,
+        )
 
     full = assemble(all_tables, include_values=(value_samples > 0))
     if len(full) <= max_chars:
         return full
 
-    # Rank tables by lexical overlap with question + external knowledge.
-    q_tokens = _tokenize(question + " " + external_knowledge_text)
-    fk_neighbors: dict[str, set[str]] = {t: set() for t in all_tables}
-    for k in keys:
-        ta, tb = k.table, k.ref_table
-        if ta in fk_neighbors and tb in fk_neighbors:
-            fk_neighbors[ta].add(tb)
-            fk_neighbors[tb].add(ta)
-
-    scores: dict[str, int] = {}
-    for tname in all_tables:
-        t_tokens = _tokenize(tname)
-        for cname, _ in schema.tables[tname]:
-            t_tokens |= _tokenize(cname)
-        scores[tname] = len(q_tokens & t_tokens)
-
-    ranked = sorted(all_tables, key=lambda t: (-scores[t], len(schema.tables[t]), t))
+    ranked, fk_neighbors = _rank_tables(schema, keys, question + " " + external_knowledge_text)
 
     # Greedily add top-ranked tables (and their FK neighbors when helpful) within budget.
     chosen: list[str] = []

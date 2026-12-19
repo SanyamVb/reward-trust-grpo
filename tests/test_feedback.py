@@ -17,6 +17,7 @@ from rl.feedback import (
     unresolved_columns,
 )
 from rl.join_keys import JoinKey
+from rl.schema_retrieve import Retrieval, RetrievedColumn
 
 # Schema as text2sql.data.Schema.tables: table -> [(column, type)].
 TABLES = {
@@ -218,6 +219,54 @@ def test_bind_falls_back_to_hints_for_other_errors(db_path: Path) -> None:
 def test_bind_retries_an_empty_result(db_path: Path) -> None:
     fb = check_answer(db_path, "<sql>SELECT id FROM students WHERE id = 999</sql>", mode="bind", tables=TABLES)
     assert fb is not None and fb.kind == "empty"
+
+
+RETRIEVED = Retrieval(
+    [
+        RetrievedColumn("teams", "city", 1.0, ("name",), "text", "text", ("Pune",)),
+        RetrievedColumn("students", "name", 0.8, ("value:ann",), "text", "text", ("Ann",)),
+        RetrievedColumn("teams", "team_id", 0.5, ("join",), "integer", "integer", ("7",)),
+    ],
+    [],
+)
+
+
+def test_bind_suggests_retrieved_columns_that_fit_the_bad_name(db_path: Path) -> None:
+    fb = check_answer(
+        db_path, "<sql>SELECT T1.city_name FROM students AS T1</sql>", mode="bind", tables=TABLES,
+        retrieval=RETRIEVED,
+    )  # fmt: skip
+    assert fb is not None
+    assert (
+        "Columns found for this question that may fit: `teams.city` (text, e.g. 'Pune'), "
+        "`students.name` (text, e.g. 'Ann')." in fb.text
+    )
+
+
+def test_bind_falls_back_to_the_top_retrieved_columns(db_path: Path) -> None:
+    fb = check_answer(db_path, "<sql>SELECT zzz FROM students</sql>", mode="bind", tables=TABLES, retrieval=RETRIEVED)
+    assert fb is not None
+    assert "may fit: `teams.city` (text, e.g. 'Pune'), `students.name` (text, e.g. 'Ann'), `teams.team_id` (integer, e.g. 7)." in fb.text
+
+
+def test_bind_without_retrieval_is_unchanged(db_path: Path) -> None:
+    sql = "SELECT T1.city_name FROM students AS T1"
+    text = _bind(db_path, sql)
+    assert text == (
+        "Your SQL failed when run on the database:\nno such column: T1.city_name\n\n"
+        "These column names in the query do not resolve:\n"
+        "- T1.city_name: T1 is table students, which has no column city_name. No table has a column "
+        "named city_name. Closest columns in the schema: students.name, teams.city.\n"
+        "- Columns of the tables in the query: students(id, name).\n\n"
+        "Fix every one of them, then answer again with one query inside <sql></sql> tags."
+    )
+    assert check_answer(db_path, f"<sql>{sql}</sql>", mode="bind", tables=TABLES, retrieval=None).text == text
+
+
+def test_retrieval_never_rejects_a_query_that_runs(db_path: Path) -> None:
+    only_name = Retrieval([RETRIEVED.columns[1]], [])
+    fb = check_answer(db_path, "<sql>SELECT city FROM teams</sql>", mode="bind", tables=TABLES, retrieval=only_name)
+    assert fb is None
 
 
 def test_bad_mode_and_missing_schema_are_rejected(db_path: Path) -> None:

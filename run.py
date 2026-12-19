@@ -8,6 +8,7 @@ Usage:
   python run.py test
   python run.py c4 --smoke
   python run.py paths
+  python run.py profile --dataset spider2-lite
 """
 
 from __future__ import annotations
@@ -159,6 +160,12 @@ def cmd_eval(args: argparse.Namespace) -> None:
     if dataset != "spider2-lite" and (args.schema_style != "keys" or args.join_keys):
         print("--schema-style and --join-keys only apply with --dataset spider2-lite")
         raise SystemExit(2)
+    if dataset != "spider2-lite" and args.retrieve != "off":
+        print("--retrieve only applies with --dataset spider2-lite")
+        raise SystemExit(2)
+    if args.retrieve_k < 1:
+        print("--retrieve-k must be at least 1")
+        raise SystemExit(2)
     if dataset == "spider2-lite":
         if retry and args.batch_size != 1:
             print("--batch-size is not supported with --retry")
@@ -182,6 +189,9 @@ def cmd_eval(args: argparse.Namespace) -> None:
             feedback=args.feedback,
             schema_style=args.schema_style,
             join_keys=args.join_keys,
+            retrieve_mode=args.retrieve,
+            retrieve_k=args.retrieve_k,
+            profile_dir=Path(args.profile_dir) if args.profile_dir else None,
         )
         return
     if retry:
@@ -227,6 +237,14 @@ def cmd_compare(args: argparse.Namespace) -> None:
     from rl.ops.compare import run_compare
 
     run_compare(_paths(), args.arm, out_name=args.name, train_specs=args.train)
+
+
+def cmd_profile(args: argparse.Namespace) -> None:
+    # Callers: CLI `python run.py profile --dataset spider2-lite` (local, no GPU).
+    from rl.ops.db_profiles import PROFILE_SUBDIR, run_profiles
+
+    profile_dir = Path(args.profile_dir) if args.profile_dir else _paths().outputs / PROFILE_SUBDIR
+    run_profiles(profile_dir, dataset=args.dataset, spider2_dir=args.spider2_dir)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -330,6 +348,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="spider2-lite: add join keys inferred from column names and values to the prompt",
     )
     sp.add_argument(
+        "--retrieve",
+        choices=["off", "lexical"],
+        default="off",
+        help="spider2-lite: lexical = lead the prompt with the columns and joins retrieved for "
+        "the question and the whole external document, then the schema; bind feedback also "
+        "suggests the retrieved columns (default off, the published prompt)",
+    )
+    sp.add_argument(
+        "--retrieve-k", type=int, default=12, metavar="K", help="Columns retrieved per question (default 12)"
+    )
+    sp.add_argument(
+        "--profile-dir",
+        default=None,
+        help="--retrieve: cache folder for <db>.json profiles, built on first use (default outputs/profiles)",
+    )
+    sp.add_argument(
         "--name",
         default=None,
         help="Output folder under outputs/ (default c9_eval, or retry_eval with --retry)",
@@ -389,6 +423,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("--name", default="c13_compare", help="Output folder under outputs/")
     sp.set_defaults(func=cmd_compare)
+
+    sp = sub.add_parser("profile", help="Build cached per-database profiles (local, no GPU)")
+    sp.add_argument("--dataset", choices=["spider2-lite"], default="spider2-lite")
+    sp.add_argument(
+        "--spider2-dir",
+        default=None,
+        help="Path to Spider 2.0-Lite SQLite dataset root (auto-detects Kaggle input or $SPIDER2_HOME)",
+    )
+    sp.add_argument(
+        "--profile-dir",
+        default=None,
+        help="Cache folder for <db>.json profiles (default outputs/profiles)",
+    )
+    sp.set_defaults(func=cmd_profile)
 
     return p
 

@@ -25,6 +25,7 @@ from rl.spider2_lite import (
     render_spider2_schema,
     resolve_gold_paths,
 )
+from rl.schema_retrieve import Retrieval, RetrievedColumn
 
 
 def _write_csv(path: Path, header: list[str], rows: list[list]) -> None:
@@ -215,6 +216,63 @@ def test_render_columns_style(tmp_path: Path):
         render_spider2_schema(db_path, schema, "q", schema_style="wide")
 
 
+def _shop_retrieval() -> Retrieval:
+    return Retrieval(
+        [
+            RetrievedColumn("orders", "amount", 1.0, ("name",), "real", "decimal", ("100.005", "50.0")),
+            RetrievedColumn("orders", "status", 0.9, ("value:paid",), "text", "text", ("paid", "pending")),
+            RetrievedColumn("customers", "id", 0.0, ("join",), "integer", "integer", ()),
+            RetrievedColumn("order items", "unit price", 0.5, ("name",), "", None, ()),
+        ],
+        [JoinKey("orders", ("customer_id",), "customers", ("id",), True)],
+    )
+
+
+def test_render_retrieval_leads_with_columns_joins_and_the_document(tmp_path: Path):
+    root = _make_synthetic_spider2(tmp_path)
+    db_path = root / "resource" / "databases" / "spider2-localdb" / "shop.sqlite"
+    schema = introspect_sqlite_schema(db_path, db_id="shop")
+    doc = "Paid orders have status = 'paid'."
+    txt = render_spider2_schema(
+        db_path, schema, "Total amount of paid orders?", external_knowledge_text=doc,
+        retrieval=_shop_retrieval(),
+    )  # fmt: skip
+    lead = (
+        "Relevant columns for this question:\n"
+        "  orders.amount real, decimal; e.g. 100.005, 50.0\n"
+        "  orders.status text; e.g. 'paid', 'pending'\n"
+        "  customers.id integer\n"
+        '  "order items"."unit price"\n'
+        "Join them with:\n"
+        "  orders.customer_id = customers.id\n"
+        "External knowledge:\n" + doc + "\n"
+    )
+    assert txt.startswith(lead)
+    rest = txt[len(lead) :]
+    assert rest.startswith("orders(") and rest.index("customers(") < rest.index("extra_a(")
+    assert txt.count("External knowledge:") == 1
+
+
+def test_render_retrieval_drops_schema_tables_before_the_document(tmp_path: Path):
+    root = _make_synthetic_spider2(tmp_path)
+    db_path = root / "resource" / "databases" / "spider2-localdb" / "shop.sqlite"
+    schema = introspect_sqlite_schema(db_path, db_id="shop")
+    doc = "\n".join(f"Rule {i}: paid orders count once." for i in range(8))
+    kw = dict(external_knowledge_text=doc, retrieval=_shop_retrieval())
+    full = render_spider2_schema(db_path, schema, "Total amount of paid orders?", **kw)
+    budget = len(full) - 1
+    txt = render_spider2_schema(db_path, schema, "Total amount of paid orders?", max_chars=budget, **kw)
+    assert len(txt) <= budget
+    assert doc in txt and "orders(" in txt and "customers(" in txt and "extra_b(" not in txt
+    assert "Other tables (omitted for brevity):" in txt and "(document truncated)" not in txt
+
+    lead_len = full.index("External knowledge:")
+    tight = render_spider2_schema(db_path, schema, "q", max_chars=lead_len + 90, **kw)
+    assert len(tight) <= lead_len + 90
+    assert tight.startswith(full[:lead_len])
+    assert tight.endswith("... (document truncated)") and "Rule 0: paid orders count once.\n" in tight
+
+
 def test_cli_parses_spider2_lite_flags():
     parser = run.build_parser()
     args = parser.parse_args(
@@ -321,6 +379,40 @@ def test_end_to_end_spider2_eval_with_columns_join_keys_and_bind(tmp_path: Path)
     arm = s["arms"]["rl_unsloth"]
     assert arm["correct"] == 2 and arm["schema_style"] == "columns" and arm["join_keys"] is True
     assert all("customer_id integer, joins customers.id" in p for p in seen_prompts)
+
+
+def test_end_to_end_spider2_eval_with_retrieve_and_bind(tmp_path: Path):
+    root = _make_synthetic_spider2(tmp_path)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / "outputs")
+    seen_prompts: list[str] = []
+    feedbacks: list[str] = []
+
+    def gen(msgs: list[dict]) -> str:
+        seen_prompts.append(msgs[1]["content"])
+        if len(msgs) == 2:
+            return "<sql>SELECT SUM(total_amount) FROM orders WHERE status = 'paid'</sql>"
+        feedbacks.append(msgs[-1]["content"])
+        if "Total amount" in msgs[1]["content"]:
+            return "<sql>SELECT SUM(amount) FROM orders WHERE status = 'paid'</sql>"
+        return "<sql>SELECT city FROM customers</sql>"
+
+    s = run_spider2_eval(
+        paths, spider2_dir=root, smoke=True, skip_base=True, tag="rl_unsloth", out_name="arm_retrieve",
+        retry=True, feedback="bind", value_samples=5, retrieve_mode="lexical", generate_fn=gen,
+    )  # fmt: skip
+    arm = s["arms"]["rl_unsloth"]
+    assert arm["correct"] == 2 and arm["retrieve"] == "lexical" and arm["retrieve_k"] == 12
+    assert s["retrieve"] == "lexical"
+    assert (tmp_path / "outputs" / "profiles" / "shop.json").is_file()
+    assert all(p.split("Database schema:\n", 1)[1].startswith("Relevant columns for this question:") for p in seen_prompts)
+    paid = next(p for p in seen_prompts if "Total amount" in p)
+    assert "  orders.amount real" in paid and "External knowledge:\nPaid orders have status = 'paid'." in paid
+    assert any("Columns found for this question that may fit: `orders.amount`" in f for f in feedbacks)
+
+    with pytest.raises(ValueError, match="retrieve"):
+        run_spider2_eval(paths, spider2_dir=root, retrieve_mode="dense", generate_fn=gen)
+    with pytest.raises(ValueError, match="retrieve_k"):
+        run_spider2_eval(paths, spider2_dir=root, retrieve_mode="lexical", retrieve_k=0, generate_fn=gen)
 
 
 def test_real_staged_spider2_dataset_if_present():
