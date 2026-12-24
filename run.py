@@ -154,6 +154,15 @@ def cmd_eval(args: argparse.Namespace) -> None:
     adapter = Path(args.adapter) if args.adapter else None
     retry = getattr(args, "retry", False)
     dataset = getattr(args, "dataset", "spider")
+    if args.arctic_published and (
+        dataset != "spider2-lite" or retry or args.plan or args.retrieve != "off"
+        or adapter is not None or args.skip_base or args.join_keys or args.schema_style != "keys"
+        or args.values not in (0, 2) or args.batch_size != 1
+    ):
+        print("--arctic-published requires --dataset spider2-lite, batch size 1 and fixed schema "
+              "(2 values); incompatible with --retry, --plan, --retrieve lexical, --adapter, "
+              "--skip-base, --join-keys or --schema-style columns")
+        raise SystemExit(2)
     if args.plan and (dataset != "spider2-lite" or not retry):
         print("--plan requires --dataset spider2-lite --retry")
         raise SystemExit(2)
@@ -181,6 +190,7 @@ def cmd_eval(args: argparse.Namespace) -> None:
         run_spider2_eval(
             _paths(),
             spider2_dir=args.spider2_dir,
+            arctic_published=args.arctic_published,
             smoke=not args.main,
             limit=args.limit,
             adapter=adapter,
@@ -326,6 +336,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("--skip-base", action="store_true", help="Only eval RL adapter arm")
     sp.add_argument("--skip-rl", action="store_true", help="Only eval base model arm")
+    sp.add_argument("--arctic-published", action="store_true",
+                    help="Spider2-lite: only Arctic-Text2SQL-R1-7B with its published prompt (implies --skip-rl)")
     sp.add_argument(
         "--retry",
         action="store_true",

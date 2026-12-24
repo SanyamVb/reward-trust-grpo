@@ -14,8 +14,10 @@ import re
 import sys
 import time
 from pathlib import Path
+from statistics import median
 from typing import Callable
 
+from rl import arctic
 from rl.db_profile import DbProfile, load_or_build_profile
 from rl.feedback import FEEDBACK_MODES, check_answer
 from rl.join_keys import JoinKey, infer_join_keys
@@ -128,6 +130,7 @@ def _eval_spider2_arm(
     retrieve_mode: str = "off",
     retrieve_k: int = 12,
     profile_dir: Path | None = None,
+    arctic_published: bool = False,
 ) -> dict:
     from text2sql.data import SYSTEM, build_prompt
 
@@ -215,6 +218,9 @@ def _eval_spider2_arm(
             return generate_fn(messages)
         return _generate(model, tok, messages, max_new_tokens=budget, device=device)
 
+    arctic_schemas: dict[str, str] = {}
+    prompt_lengths = []
+    completion_lengths = []
     plans = []
     n = 0
     n_match = 0
@@ -229,8 +235,14 @@ def _eval_spider2_arm(
     pending: list[str] = []
     for i, ex in enumerate(examples):
         db_file = spider2_db_path(spider2_root, ex.db_id)
-        schema = get_schema(ex.db_id, db_file)
-        msgs = messages_for(ex)
+        if arctic_published:
+            if ex.db_id not in arctic_schemas:
+                arctic_schemas[ex.db_id] = arctic.schema(db_file)
+            doc = load_external_knowledge(spider2_root, ex.external_knowledge, max_chars=None)
+            msgs = arctic.messages(arctic_schemas[ex.db_id], ex.question, doc)
+        else:
+            schema = get_schema(ex.db_id, db_file)
+            msgs = messages_for(ex)
         if plan:
             msgs, plan_record = _plan_question(msgs, _gen_one, tok, plan_max_new_tokens)
             plans.append(plan_record)
@@ -261,7 +273,11 @@ def _eval_spider2_arm(
                 for idx, a in enumerate(attempts)
             ]
         else:
-            if generate_fn is not None:
+            if arctic_published and generate_fn is None:
+                completion, prompt_tokens, completion_tokens = arctic.generate(model, tok, msgs, device)
+                prompt_lengths.append(prompt_tokens)
+                completion_lengths.append(completion_tokens)
+            elif generate_fn is not None:
                 completion = generate_fn(msgs)
             else:
                 if not pending:
@@ -281,6 +297,7 @@ def _eval_spider2_arm(
             db_file,
             ex.instance_id,
             gold_dir,
+            parsed_sql=arctic.parse_response(completion) if arctic_published else None,
             condition_cols=ex.condition_cols,
             ignore_order=ex.ignore_order,
             timeout_s=timeout_s,
@@ -312,6 +329,9 @@ def _eval_spider2_arm(
             "error": sc.error,
             "error_type": sc.error_type,
         }
+        if arctic_published and generate_fn is None:
+            rec.update(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+                       hit_cap=completion_tokens >= max_new_tokens)
         if plan:
             rec.update(plan_record)
         if retry:
@@ -373,6 +393,11 @@ def _eval_spider2_arm(
         "adapter": str(adapter_path) if adapter_path else None,
         "predictions": str(pred_path),
     }
+    if arctic_published:
+        stats.update(model=model_name, prompt="arctic_published", max_new_tokens=max_new_tokens,
+                     docs_truncated=False, cap_hits=sum(size >= max_new_tokens for size in completion_lengths))
+        for key, sizes in (("prompt_tokens", prompt_lengths), ("completion_tokens", completion_lengths)):
+            stats[key] = dict(min=min(sizes), median=median(sizes), max=max(sizes)) if sizes else None
     if plan:
         lengths = [item["plan_tokens"] for item in plans if item["plan_tokens"] is not None]
         stats.update(
@@ -414,6 +439,7 @@ def run_spider2_eval(
     retrieve_mode: str = "off",
     retrieve_k: int = 12,
     profile_dir: Path | None = None,
+    arctic_published: bool = False,
 ) -> dict:
     """Evaluate base and/or adapter arm(s) on Spider 2.0-Lite SQLite (135 local* tasks).
 
@@ -424,6 +450,15 @@ def run_spider2_eval(
     profile_dir (default outputs/profiles).
     """
     ensure_pythonpath()
+    if arctic_published:
+        if retry or plan or retrieve_mode != "off" or skip_base or adapter is not None:
+            raise ValueError("--arctic-published is single-shot, base only, without adapters or retrieval")
+        if batch_size != 1 or join_keys or schema_style != "keys" or value_samples not in (0, 2):
+            raise ValueError("--arctic-published uses batch size 1 and a fixed schema with two samples")
+        skip_rl = True
+        smoke = False
+        value_samples = 2
+        out_name = out_name or f"spider2_{arctic.TAG}"
     if plan and (not retry or batch_size != 1):
         raise ValueError("--plan requires --retry with batch size 1")
     if plan_max_new_tokens < 1:
@@ -444,6 +479,11 @@ def run_spider2_eval(
     max_new_tokens = int(cfg.get("grpo", {}).get("max_completion_length", 256))
     # Spider 2.0 queries often use CTEs / window functions; allow at least 512 tokens.
     max_new_tokens = max(max_new_tokens, 512)
+    if arctic_published:
+        model_name = arctic.MODEL
+        max_new_tokens = arctic.MAX_NEW_TOKENS
+        schema_style = "arctic_published"
+        cfg = {**cfg, "model": {**cfg["model"], "load_in_4bit": True}}
 
     spider2_root = resolve_spider2_root(spider2_dir)
     examples = load_spider2_sqlite_examples(spider2_root, limit=limit)
@@ -482,8 +522,10 @@ def run_spider2_eval(
         summary.update(plan=True, plan_max_new_tokens=plan_max_new_tokens)
 
     if not skip_base:
-        summary["arms"]["base"] = _eval_spider2_arm(
-            tag="base",
+        base_tag = arctic.TAG if arctic_published else "base"
+        summary["arms"][base_tag] = _eval_spider2_arm(
+            tag=base_tag,
+            arctic_published=arctic_published,
             model_name=model_name,
             smoke=smoke,
             cfg=cfg,
@@ -508,6 +550,10 @@ def run_spider2_eval(
             retrieve_k=retrieve_k,
             profile_dir=profile_dir,
         )
+
+    if arctic_published:
+        for key in ("prompt", "docs_truncated", "prompt_tokens", "completion_tokens", "cap_hits"):
+            summary[key] = summary["arms"][arctic.TAG][key]
 
     if not skip_rl:
         summary["arms"][tag] = _eval_spider2_arm(

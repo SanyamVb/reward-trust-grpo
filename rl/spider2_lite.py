@@ -184,7 +184,7 @@ def load_spider2_sqlite_examples(root: Path, *, limit: int | None = None) -> lis
     return examples
 
 
-def load_external_knowledge(root: Path, filename: str | None, *, max_chars: int = DEFAULT_MAX_DOC_CHARS) -> str:
+def load_external_knowledge(root: Path, filename: str | None, *, max_chars: int | None = DEFAULT_MAX_DOC_CHARS) -> str:
     """Load optional external knowledge markdown doc referenced by a task."""
     if not filename:
         return ""
@@ -192,7 +192,7 @@ def load_external_knowledge(root: Path, filename: str | None, *, max_chars: int 
     if not p.is_file():
         return ""
     text = p.read_text(encoding="utf-8", errors="replace").strip()
-    if len(text) > max_chars:
+    if max_chars is not None and len(text) > max_chars:
         text = text[:max_chars].rstrip() + "\n... (truncated)"
     return text
 
@@ -855,14 +855,15 @@ def score_spider2_sql(
     condition_cols: Any = None,
     ignore_order: bool = False,
     timeout_s: float = DEFAULT_TIMEOUT_S,
+    parsed_sql: str | None = None,
 ) -> Spider2Score:
-    """Extract SQL from completion, execute on SQLite, and compare to gold CSV(s)."""
-    parsed = extract_sql(completion)
+    """Score pre-parsed SQL verbatim, or extract it from the completion by default."""
+    parsed = extract_sql(completion) if parsed_sql is None else parsed_sql
     has_tags = "<sql>" in completion and "</sql>" in completion
     fmt = 0.1 if (parsed and has_tags) else 0.0
     if not parsed:
         return Spider2Score(
-            parsed_sql=None,
+            parsed_sql=parsed_sql,
             exec_ok=False,
             rows_match=False,
             format=0.0,

@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import sys
+from contextlib import closing, nullcontext
+from unittest.mock import Mock
 from dataclasses import replace
 import json
 import sqlite3
@@ -104,6 +108,115 @@ def _make_synthetic_spider2(tmp_path: Path) -> Path:
     _write_csv(gold_dir / "local002_a.csv", ["city"], [["Delhi"], ["Bengaluru"]])
     _write_csv(gold_dir / "local002_b.csv", ["city"], [["Bengaluru"], ["Delhi"]])
     return root
+
+
+def test_arctic_prompt_and_extraction():
+    from rl import arctic
+
+    messages = arctic.messages('DDL', 'Q', 'Notes')
+    assert messages[0] == {'role': 'system', 'content': (
+        'You are a data science expert. Below, you are provided with a database schema and a natural'
+        ' language question. Your task is to understand the schema and generate a valid SQL query to'
+        ' answer the question.'
+    )}
+    user = messages[1]['content']
+    assert messages[1]['role'] == 'user'
+    assert user.startswith('Database Engine:\nSQLite\n\nDatabase Schema:\nDDL\n')
+    assert '\nQuestion:\nNotes\nQ\n\nInstructions:' in user
+    assert hashlib.sha256(user.encode()).hexdigest() == (
+        '905e136e37954f9b36530164b360fbc1f35d748ac2dcc1a008c2c82249add7c4'
+    )
+    assert arctic.parse_response('<think>```sql SELECT 1```</think>```sql\nSELECT 2\n```') == 'SELECT 2'
+    assert arctic.parse_response('<sql>SELECT 1</sql>') == ''
+
+
+def test_arctic_schema(tmp_path):
+    from rl import arctic
+
+    db = tmp_path / 'test.sqlite'
+    with closing(sqlite3.connect(db)) as conn:
+        conn.executescript('''
+            CREATE TABLE parent (id INTEGER PRIMARY KEY);
+            CREATE TABLE child (`order` INTEGER REFERENCES parent(id), `a b` TEXT,
+                                PRIMARY KEY (`a b`, `order`));
+            INSERT INTO child VALUES (1, NULL), (1, ''), (2, 'abc'), (3, 'def'), (4, 'ghi');
+            CREATE VIEW hidden AS SELECT * FROM child;
+        ''')
+    assert arctic.schema(db) == """CREATE TABLE parent (
+    id INTEGER,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE child (
+    `order` INTEGER, -- example: [1, 2]
+    `a b` TEXT, -- example: ['abc', 'def']
+    PRIMARY KEY (`a b`, `order`),
+    CONSTRAINT fk_child_order FOREIGN KEY (`order`) REFERENCES parent (id)
+);"""
+
+
+@pytest.mark.parametrize('flags', [['--retry'], ['--plan'], ['--retrieve', 'lexical'], ['--adapter', 'fake']])
+def test_arctic_cli_conflicts(flags, capsys):
+    args = run.build_parser().parse_args(['eval', '--dataset', 'spider2-lite', '--arctic-published', *flags])
+    with pytest.raises(SystemExit) as exc:
+        run.cmd_eval(args)
+    assert exc.value.code == 2
+    assert '--arctic-published' in capsys.readouterr().out
+
+
+def test_arctic_eval(tmp_path, monkeypatch):
+    root = _make_synthetic_spider2(tmp_path)
+    doc = 'x' * 9000
+    (root / 'resource/documents/shop_notes.md').write_text(doc)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / 'outputs')
+    model, tok = Mock(), Mock()
+    loader = Mock(return_value=(model, tok, 'cpu'))
+    monkeypatch.setattr('rl.ops.spider2_eval._load_model', loader)
+    monkeypatch.setitem(sys.modules, 'torch', Mock(no_grad=nullcontext, cuda=Mock(is_available=lambda: False)))
+    tok.apply_chat_template.return_value = 'CHAT'
+    tok.return_value = {'input_ids': Mock(shape=(1, 123))}
+    model.generate.return_value = [[0] * (123 + 4096)]
+    sql = "SELECT -- keep newline\nSUM(amount) FROM orders WHERE status = 'paid'"
+    raw = f'<think>```sql SELECT 0```</think>```sql\n{sql}\n```'
+    tok.decode.return_value = raw
+    result = run_spider2_eval(paths, spider2_dir=root, arctic_published=True, limit=1)
+    tag = 'arctic_7b_published_prompt'
+    assert list(result['arms']) == [tag]
+    assert loader.call_args.args == ('Snowflake/Arctic-Text2SQL-R1-7B',)
+    assert loader.call_args.kwargs['adapter_path'] is None and not loader.call_args.kwargs['smoke']
+    assert doc + '\nTotal amount' in tok.apply_chat_template.call_args.args[0][1]['content']
+    assert tok.apply_chat_template.call_args.kwargs == dict(tokenize=False, add_generation_prompt=True)
+    assert tok.call_args.args == ('CHATLet me solve this step by step. \n<think>',)
+    assert model.generate.call_count == 1 and not model.generate.call_args.kwargs['do_sample']
+    assert model.generate.call_args.kwargs['max_new_tokens'] == 4096
+    stats = result['arms'][tag]
+    assert stats['correct'] == stats['cap_hits'] == 1 and not stats['docs_truncated']
+    assert stats['prompt_tokens'] == dict(min=123, median=123, max=123)
+    record = json.loads(Path(stats['predictions']).read_text())
+    assert record['completion'] == raw and record['parsed_sql'] == sql
+    assert record['hit_cap'] and record['completion_tokens'] == 4096
+
+
+@pytest.mark.parametrize('bind', [False, True])
+def test_original_base_and_bind_prompts(tmp_path, bind):
+    root = _make_synthetic_spider2(tmp_path)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / 'outputs')
+    generate = Mock(return_value='<sql>SELECT 100.005</sql>')
+    run_spider2_eval(paths, spider2_dir=root, limit=1, skip_base=bind, skip_rl=not bind,
+                     retry=bind, feedback='bind' if bind else 'error', value_samples=5 if bind else 0,
+                     generate_fn=generate)
+    samples = ("Sample values:\n  customers.name: 'Alice', 'Bob'\n  customers.city: 'Bengaluru', 'Delhi'\n"
+               "  extra_a.note: 'alpha'\n  extra_b.payload: 'beta'\n  orders.status: 'paid', 'pending'\n")
+    assert generate.call_args_list[0].args[0] == [
+        {'role': 'system', 'content': 'You are an expert at translating natural-language questions '
+         'into a single SQLite SQL query. Output only the SQL query, no explanation.'},
+        {'role': 'user', 'content': 'Database schema:\ncustomers(id integer, name text, city text)\n'
+         'extra_a(id integer, note text)\nextra_b(id integer, payload text)\n'
+         'orders(id integer, customer_id integer, amount real, status text)\n'
+         'PRIMARY KEYS: customers.id, extra_a.id, extra_b.id, orders.id\n'
+         'FOREIGN KEYS: orders.customer_id = customers.id\n' + (samples if bind else '') +
+         "External knowledge:\nPaid orders have status = 'paid'.\n\nQuestion: Total amount of paid orders?\nSQL:"},
+    ]
 
 
 def test_compare_table_tolerance_nan_and_order():
