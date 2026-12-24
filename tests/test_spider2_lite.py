@@ -17,7 +17,7 @@ import pytest
 import run
 from rl.join_keys import JoinKey, declared_join_keys
 from rl.ops.compare import arm_stats, load_predictions, pair_stats
-from rl.ops.spider2_eval import run_spider2_eval
+from rl.ops.spider2_eval import BASE_PUBLISHED_MODEL, BASE_PUBLISHED_TAG, run_spider2_eval, shard_indices
 from rl.paths import load_config, resolve_paths
 from rl.spider2_lite import (
     compare_multi_pandas_table,
@@ -130,6 +130,25 @@ def test_arctic_prompt_and_extraction():
     assert arctic.parse_response('<sql>SELECT 1</sql>') == ''
 
 
+@pytest.mark.parametrize('append_cot', [None, True, False], ids=['default', 'arm14', 'arm15'])
+def test_arctic_generate_assistant_prefill(monkeypatch, append_cot):
+    from rl import arctic
+
+    monkeypatch.setitem(sys.modules, 'torch', Mock(no_grad=nullcontext))
+    model, tok = Mock(), Mock()
+    chat = arctic.messages('DDL', 'Q', 'Notes')
+    tok.apply_chat_template.return_value = 'CHAT'
+    tok.return_value = {'input_ids': Mock(shape=(1, 2))}
+    model.generate.return_value = [[0, 0, 1]]
+    kwargs = {} if append_cot is None else {'append_cot': append_cot}
+
+    arctic.generate(model, tok, chat, 'cpu', **kwargs)
+
+    tok.apply_chat_template.assert_called_once_with(chat, add_generation_prompt=True, tokenize=False)
+    expected = 'CHAT' if append_cot is False else 'CHATLet me solve this step by step. \n<think>'
+    tok.assert_called_once_with(expected, return_tensors='pt', truncation=False)
+
+
 def test_arctic_schema(tmp_path):
     from rl import arctic
 
@@ -164,7 +183,8 @@ def test_arctic_cli_conflicts(flags, capsys):
     assert '--arctic-published' in capsys.readouterr().out
 
 
-def test_arctic_eval(tmp_path, monkeypatch):
+@pytest.mark.parametrize('base_3b', [False, True], ids=['arm14', 'arm15'])
+def test_arctic_eval(tmp_path, monkeypatch, base_3b):
     root = _make_synthetic_spider2(tmp_path)
     doc = 'x' * 9000
     (root / 'resource/documents/shop_notes.md').write_text(doc)
@@ -179,14 +199,22 @@ def test_arctic_eval(tmp_path, monkeypatch):
     sql = "SELECT -- keep newline\nSUM(amount) FROM orders WHERE status = 'paid'"
     raw = f'<think>```sql SELECT 0```</think>```sql\n{sql}\n```'
     tok.decode.return_value = raw
-    result = run_spider2_eval(paths, spider2_dir=root, arctic_published=True, limit=1)
-    tag = 'arctic_7b_published_prompt'
+    result = run_spider2_eval(paths, spider2_dir=root, arctic_published=True,
+                              published_base_3b=base_3b, limit=1)
+    tag = BASE_PUBLISHED_TAG if base_3b else 'arctic_7b_published_prompt'
     assert list(result['arms']) == [tag]
-    assert loader.call_args.args == ('Snowflake/Arctic-Text2SQL-R1-7B',)
+    assert loader.call_args.args == (BASE_PUBLISHED_MODEL if base_3b else 'Snowflake/Arctic-Text2SQL-R1-7B',)
     assert loader.call_args.kwargs['adapter_path'] is None and not loader.call_args.kwargs['smoke']
+    assert loader.call_args.kwargs['cfg']['model']['load_in_4bit'] is True
+    if base_3b:
+        assert loader.call_args.kwargs['cfg']['model']['compute_dtype'] == 'float16'
+        assert loader.call_args.kwargs['cfg']['model']['require_4bit'] is True
+    assert Path(result['arms'][tag]['predictions']).parent.name == f'spider2_{tag}'
+    assert result['value_samples'] == 2 and result['retry'] is False
     assert doc + '\nTotal amount' in tok.apply_chat_template.call_args.args[0][1]['content']
     assert tok.apply_chat_template.call_args.kwargs == dict(tokenize=False, add_generation_prompt=True)
-    assert tok.call_args.args == ('CHATLet me solve this step by step. \n<think>',)
+    expected_prompt = 'CHAT' if base_3b else 'CHATLet me solve this step by step. \n<think>'
+    assert tok.call_args.args == (expected_prompt,)
     assert model.generate.call_count == 1 and not model.generate.call_args.kwargs['do_sample']
     assert model.generate.call_args.kwargs['max_new_tokens'] == 4096
     stats = result['arms'][tag]
@@ -195,6 +223,176 @@ def test_arctic_eval(tmp_path, monkeypatch):
     record = json.loads(Path(stats['predictions']).read_text())
     assert record['completion'] == raw and record['parsed_sql'] == sql
     assert record['hit_cap'] and record['completion_tokens'] == 4096
+
+
+def test_base_published_cli(monkeypatch, tmp_path):
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / 'outputs')
+    monkeypatch.setattr(run, '_paths', lambda: paths)
+    evaluate = Mock()
+    monkeypatch.setattr('rl.ops.spider2_eval.run_spider2_eval', evaluate)
+    flags = ['--skip-rl', '--arctic-published', '--published-base-3b']
+    args = run.build_parser().parse_args([
+        'eval', '--main', '--dataset', 'spider2-lite', *flags,
+        '--num-shards', '2', '--shard-index', '1',
+    ])
+    run.cmd_eval(args)
+    assert evaluate.call_args.kwargs['arctic_published'] is True
+    assert evaluate.call_args.kwargs['published_base_3b'] is True
+    assert evaluate.call_args.kwargs['skip_rl'] is True
+    assert evaluate.call_args.kwargs['adapter'] is None
+    assert evaluate.call_args.kwargs['num_shards'] == 2
+    assert evaluate.call_args.kwargs['shard_index'] == 1
+    args = run.build_parser().parse_args(['eval', '--published-base-3b'])
+    with pytest.raises(SystemExit) as exc:
+        run.cmd_eval(args)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize('major', [7, 8])
+def test_base_published_quantization_and_no_adapter(monkeypatch, major):
+    from rl.ops.c9_eval import _load_model
+
+    torch = Mock(cuda=Mock(is_available=lambda: True, get_device_capability=lambda _: (major, 0)))
+    transformers = Mock()
+    peft = Mock()
+    monkeypatch.setitem(sys.modules, 'torch', torch)
+    monkeypatch.setitem(sys.modules, 'transformers', transformers)
+    monkeypatch.setitem(sys.modules, 'peft', peft)
+    cfg = {'model': {'load_in_4bit': True, 'compute_dtype': 'float16', 'require_4bit': True}}
+    _load_model(BASE_PUBLISHED_MODEL, smoke=False, cfg=cfg, adapter_path=None)
+    transformers.AutoTokenizer.from_pretrained.assert_called_once_with(BASE_PUBLISHED_MODEL)
+    transformers.AutoModelForCausalLM.from_pretrained.assert_called_once_with(
+        BASE_PUBLISHED_MODEL, device_map='auto', torch_dtype=torch.float16,
+        quantization_config=transformers.BitsAndBytesConfig.return_value,
+    )
+    transformers.BitsAndBytesConfig.assert_called_once_with(
+        load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16,
+        bnb_4bit_quant_type='nf4', bnb_4bit_use_double_quant=True,
+    )
+    peft.PeftModel.from_pretrained.assert_not_called()
+    transformers.BitsAndBytesConfig.side_effect = ImportError('missing quantization')
+    with pytest.raises(RuntimeError, match='Required NF4'):
+        _load_model(BASE_PUBLISHED_MODEL, smoke=False, cfg=cfg, adapter_path=None)
+
+
+def test_strided_shard_indices():
+    assert shard_indices(135, 2, 0) == list(range(0, 135, 2))
+    assert shard_indices(135, 2, 1) == list(range(1, 135, 2))
+    assert shard_indices(2, 3, 2) == []
+    for count, index in [(0, 0), (-1, 0), (2, -1), (2, 2)]:
+        with pytest.raises(ValueError, match='num_shards'):
+            shard_indices(135, count, index)
+
+
+@pytest.fixture
+def published_shards(tmp_path):
+    root = _make_synthetic_spider2(tmp_path)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / 'outputs')
+    kwargs = dict(spider2_dir=root, arctic_published=True, published_base_3b=True,
+                  generate_fn=lambda _: '```sql\nSELECT 100.005\n```')
+    for index in (0, 1):
+        run_spider2_eval(paths, num_shards=2, shard_index=index, **kwargs)
+    folder = paths.outputs / f'spider2_{BASE_PUBLISHED_TAG}'
+    return paths, kwargs, folder
+
+
+def test_published_shard_merge(published_shards, monkeypatch, capsys):
+    paths, kwargs, folder = published_shards
+    assert not (folder / 'summary.json').exists()
+    assert not (paths.outputs / 'spider2_combined_summary.json').exists()
+    expected_records = []
+    for index in (0, 1):
+        shard = folder / 'shards' / f'shard{index}'
+        record = json.loads((shard / f'predictions_{BASE_PUBLISHED_TAG}.jsonl').read_text())
+        assert record['i'] == index
+        expected_records.append(record)
+    loader = Mock(side_effect=AssertionError('merge must not load a model'))
+    monkeypatch.setattr('rl.ops.spider2_eval._load_model', loader)
+    kwargs['generate_fn'] = None
+    merged = run_spider2_eval(paths, merge_shards=2, **kwargs)
+    loader.assert_not_called()
+    stats = merged['arms'][BASE_PUBLISHED_TAG]
+    rows = [json.loads(line) for line in Path(stats['predictions']).read_text().splitlines()]
+    assert rows == expected_records
+    assert stats['n'] == stats['total_attempts'] == 2
+    assert stats['correct'] == 1 and stats['execution_accuracy'] == 0.5
+    assert stats['adapter'] is None and stats['cap_hits'] == 0
+    assert (folder / 'summary.json').is_file()
+    combined = json.loads((paths.outputs / 'spider2_combined_summary.json').read_text())
+    assert combined['arms'] == merged['arms'] and combined['n_tasks'] == 2
+    from zipfile import ZipFile
+    with ZipFile(paths.outputs.parent / 'spider2_lite_results.zip') as archive:
+        assert f'outputs/{folder.name}/summary.json' in archive.namelist()
+    assert 'SPIDER2_BATCH_RESULT PASS' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('corruption, message', [
+    ('missing_shard', 'Missing completed shard'),
+    ('failed_shard', 'Missing completed shard'),
+    ('missing_row', 'Missing or misplaced'),
+    ('duplicate', 'Duplicate task index'),
+    ('wrong_id', 'Task identity mismatch'),
+    ('wrong_index', 'Invalid task index'),
+    ('wrong_config', 'configuration does not match'),
+])
+def test_shard_merge_rejects_incomplete_or_invalid(published_shards, corruption, message, capsys):
+    paths, kwargs, folder = published_shards
+    shard = folder / 'shards' / 'shard0'
+    predictions = shard / f'predictions_{BASE_PUBLISHED_TAG}.jsonl'
+    marker = shard / 'summary.json'
+    if corruption == 'missing_shard':
+        predictions.unlink()
+    elif corruption == 'failed_shard':
+        marker.unlink()
+    elif corruption == 'missing_row':
+        predictions.write_text('')
+    elif corruption == 'duplicate':
+        predictions.write_text(predictions.read_text() * 2)
+    elif corruption == 'wrong_config':
+        metadata = json.loads(marker.read_text())
+        metadata['model'] = 'wrong-model'
+        marker.write_text(json.dumps(metadata))
+    else:
+        row = json.loads(predictions.read_text())
+        row['instance_id' if corruption == 'wrong_id' else 'i'] = 'wrong'
+        predictions.write_text(json.dumps(row) + '\n')
+    (folder / 'summary.json').write_text('{"stale": true}')
+    with pytest.raises(ValueError, match=message):
+        run_spider2_eval(paths, merge_shards=2, **kwargs)
+    assert not (folder / 'summary.json').exists()
+    assert not (paths.outputs / 'spider2_combined_summary.json').exists()
+    assert not (paths.outputs.parent / 'spider2_lite_results.zip').exists()
+    assert 'SPIDER2_BATCH_RESULT PASS' not in capsys.readouterr().out
+
+
+def test_shards_merge_135_in_original_order(tmp_path, monkeypatch):
+    root = _make_synthetic_spider2(tmp_path)
+    examples = load_spider2_sqlite_examples(root)
+    examples = [replace(examples[index % 2], instance_id=f'local{index:03d}', index=index * 2)
+                for index in range(135)]
+    monkeypatch.setattr('rl.ops.spider2_eval.load_spider2_sqlite_examples', lambda *args, **kwargs: examples)
+    from rl.spider2_lite import Spider2Score
+    score = Mock(return_value=Spider2Score(
+        parsed_sql='SELECT 1', rows_match=True, exec_ok=True, format=1.0, ladder=1.0,
+        error=None, error_type=None,
+    ))
+    monkeypatch.setattr('rl.ops.spider2_eval.score_spider2_sql', score)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / 'outputs')
+    kwargs = dict(spider2_dir=root, arctic_published=True, published_base_3b=True,
+                  generate_fn=lambda _: '```sql SELECT 1```')
+    normal = run_spider2_eval(paths, out_name='normal', **kwargs)
+    for index in (1, 0):
+        run_spider2_eval(paths, num_shards=2, shard_index=index, **kwargs)
+    merged = run_spider2_eval(paths, merge_shards=2, **kwargs)
+    assert score.call_count == 270
+    stats = merged['arms'][BASE_PUBLISHED_TAG]
+    rows = [json.loads(line) for line in Path(stats['predictions']).read_text().splitlines()]
+    assert [row['i'] for row in rows] == list(range(135))
+    assert [row['instance_id'] for row in rows] == [example.instance_id for example in examples]
+    assert [row['index'] for row in rows] == list(range(0, 270, 2))
+    for key in ('n', 'correct', 'execution_accuracy', 'exec_ok_rate', 'format_rate',
+                'valid_wrong_rate', 'mean_ladder', 'total_attempts', 'cap_hits'):
+        assert stats[key] == normal['arms'][BASE_PUBLISHED_TAG][key]
 
 
 @pytest.mark.parametrize('bind', [False, True])

@@ -154,6 +154,12 @@ def cmd_eval(args: argparse.Namespace) -> None:
     adapter = Path(args.adapter) if args.adapter else None
     retry = getattr(args, "retry", False)
     dataset = getattr(args, "dataset", "spider")
+    if args.published_base_3b and not args.arctic_published:
+        print("--published-base-3b requires --arctic-published")
+        raise SystemExit(2)
+    if (args.num_shards != 1 or args.shard_index != 0 or args.merge_shards is not None) and dataset != "spider2-lite":
+        print("Shard options require --dataset spider2-lite")
+        raise SystemExit(2)
     if args.arctic_published and (
         dataset != "spider2-lite" or retry or args.plan or args.retrieve != "off"
         or adapter is not None or args.skip_base or args.join_keys or args.schema_style != "keys"
@@ -191,6 +197,10 @@ def cmd_eval(args: argparse.Namespace) -> None:
             _paths(),
             spider2_dir=args.spider2_dir,
             arctic_published=args.arctic_published,
+            published_base_3b=args.published_base_3b,
+            num_shards=args.num_shards,
+            shard_index=args.shard_index,
+            merge_shards=args.merge_shards,
             smoke=not args.main,
             limit=args.limit,
             adapter=adapter,
@@ -337,7 +347,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--skip-base", action="store_true", help="Only eval RL adapter arm")
     sp.add_argument("--skip-rl", action="store_true", help="Only eval base model arm")
     sp.add_argument("--arctic-published", action="store_true",
-                    help="Spider2-lite: only Arctic-Text2SQL-R1-7B with its published prompt (implies --skip-rl)")
+                    help="Spider2-lite: published Arctic prompt, default Arctic-Text2SQL-R1-7B (implies --skip-rl)")
+    sp.add_argument("--published-base-3b", action="store_true",
+                    help="With --arctic-published: use Qwen2.5-Coder-3B-Instruct without an adapter")
+    sp.add_argument("--num-shards", type=int, default=1, help="Spider2-lite: strided task shard count")
+    sp.add_argument("--shard-index", type=int, default=0, help="Spider2-lite: zero-based shard index")
+    sp.add_argument("--merge-shards", type=int, default=None,
+                    help="Spider2-lite: validate and merge N completed shards without loading a model")
     sp.add_argument(
         "--retry",
         action="store_true",

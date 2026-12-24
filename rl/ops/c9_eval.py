@@ -61,6 +61,8 @@ def _load_model(
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if cfg["model"].get("require_4bit") and device != "cuda":
+        raise RuntimeError("Required NF4 quantization needs a CUDA GPU")
     print(
         f"Loading {model_name} on {device}"
         + (f" + adapter {adapter_path}" if adapter_path else "")
@@ -79,6 +81,8 @@ def _load_model(
     if device == "cuda":
         major, _ = torch.cuda.get_device_capability(0)
         compute_dtype = torch.bfloat16 if major >= 8 else torch.float16
+        if cfg["model"].get("compute_dtype") == "float16":
+            compute_dtype = torch.float16
         load_kwargs["torch_dtype"] = compute_dtype
         if cfg["model"].get("load_in_4bit") and not smoke:
             try:
@@ -91,6 +95,8 @@ def _load_model(
                     bnb_4bit_use_double_quant=True,
                 )
             except Exception as e:  # noqa: BLE001
+                if cfg["model"].get("require_4bit"):
+                    raise RuntimeError("Required NF4 quantization unavailable") from e
                 print(f"WARN: 4-bit unavailable ({e}); loading full weights")
 
     if device == "cpu":

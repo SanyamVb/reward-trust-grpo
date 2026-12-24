@@ -138,10 +138,12 @@ def schema(db_file: Path) -> str:
     return "\n\n".join(tables)
 
 
-def generate(model, tok, chat: list[dict], device: str) -> tuple[str, int, int]:
+def generate(model, tok, chat: list[dict], device: str, *, append_cot: bool = True) -> tuple[str, int, int]:
     import torch
 
-    prompt = tok.apply_chat_template(chat, add_generation_prompt=True, tokenize=False) + COT_INFO
+    prompt = tok.apply_chat_template(chat, add_generation_prompt=True, tokenize=False)
+    if append_cot:
+        prompt += COT_INFO
     enc = tok(prompt, return_tensors="pt", truncation=False)
     if device == "cuda":
         enc = {key: tensor.to(model.device) for key, tensor in enc.items()}

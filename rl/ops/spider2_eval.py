@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -50,6 +51,125 @@ PLAN_SYSTEM = (
     "columns, joins, filters, aggregations, grouping, ordering and limits. "
     "Omit unnecessary steps. Do not write SQL."
 )
+
+BASE_PUBLISHED_TAG = "base_3b_published_prompt"
+BASE_PUBLISHED_MODEL = "Qwen/Qwen2.5-Coder-3B-Instruct"
+
+
+def shard_indices(n_examples: int, num_shards: int, shard_index: int) -> list[int]:
+    if num_shards < 1 or not 0 <= shard_index < num_shards:
+        raise ValueError("Require num_shards >= 1 and 0 <= shard_index < num_shards")
+    return list(range(shard_index, n_examples, num_shards))
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def _summarize_records(records: list[dict], metadata: dict) -> dict:
+    stats = dict(metadata)
+    count = len(records)
+    correct = sum(row["rows_match"] for row in records)
+    exec_ok = sum(row["exec_ok"] for row in records)
+    stats.update(
+        n=count, correct=correct,
+        execution_accuracy=round(correct / count, 4) if count else 0.0,
+        exec_ok_rate=round(exec_ok / count, 4) if count else 0.0,
+        format_rate=round(sum(row["format"] > 0 for row in records) / count, 4) if count else 0.0,
+        valid_wrong_rate=round(sum(row["exec_ok"] and not row["rows_match"] for row in records) / count, 4) if count else 0.0,
+        mean_ladder=round(sum(row["ladder"] for row in records) / count, 4) if count else 0.0,
+        total_attempts=sum(len(row.get("attempts", [None])) for row in records),
+        retried_questions=sum(len(row.get("attempts", [None])) > 1 for row in records),
+        seconds_per_question=round(stats["seconds"] / count, 2) if count else 0.0,
+    )
+    if stats.get("prompt") == "arctic_published":
+        stats["cap_hits"] = sum(row.get("hit_cap", False) for row in records)
+        for key in ("prompt_tokens", "completion_tokens"):
+            sizes = [row[key] for row in records if key in row]
+            stats[key] = dict(min=min(sizes), median=median(sizes), max=max(sizes)) if sizes else None
+    if stats.get("plan"):
+        lengths = [row["plan_tokens"] for row in records if row["plan_tokens"] is not None]
+        stats.update(
+            plan_calls=count,
+            plans_used=sum(row["plan_used"] for row in records),
+            plan_sql_leaks=sum(row["plan_status"] == "sql_leak" for row in records),
+            plan_empty=sum(row["plan_status"] == "empty" for row in records),
+            plan_cap_hits=sum(length >= stats["plan_max_new_tokens"] for length in lengths),
+            mean_plan_tokens=sum(lengths) / len(lengths) if lengths else None,
+            total_plan_seconds=sum(row["plan_seconds"] for row in records),
+            total_model_calls=stats["total_attempts"] + count,
+        )
+    return stats
+
+
+def _published_summary(summary: dict, tag: str) -> None:
+    if summary["arms"][tag].get("prompt") == "arctic_published":
+        for key in ("prompt", "docs_truncated", "prompt_tokens", "completion_tokens", "cap_hits"):
+            summary[key] = summary["arms"][tag][key]
+
+
+def _merge_shards(
+    out_dir: Path, examples: list[Spider2Example], summary: dict, tag: str, num_shards: int
+) -> dict:
+    (out_dir / "summary.json").unlink(missing_ok=True)
+    records = {}
+    shard_stats = []
+    for shard_index in range(num_shards):
+        folder = out_dir / "shards" / f"shard{shard_index}"
+        marker = folder / "summary.json"
+        predictions = folder / f"predictions_{tag}.jsonl"
+        if not marker.is_file() or not predictions.is_file():
+            raise ValueError(f"Missing completed shard {shard_index}: {folder}")
+        shard = json.loads(marker.read_text(encoding="utf-8"))
+        expected = dict(summary, shard_index=shard_index, num_shards=num_shards)
+        actual = {key: value for key, value in shard.items() if key != "arms"}
+        expected.pop("arms")
+        if actual != expected or set(shard["arms"]) != {tag}:
+            raise ValueError(f"Shard {shard_index} configuration does not match merge request")
+        rows = [json.loads(line) for line in predictions.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            index = row.get("i")
+            if type(index) is not int or not 0 <= index < len(examples):
+                raise ValueError(f"Invalid task index in shard {shard_index}: {index!r}")
+            if index in records:
+                raise ValueError(f"Duplicate task index {index}")
+            example = examples[index]
+            if (row.get("instance_id"), row.get("index"), row.get("db_id"), row.get("tag")) != (
+                example.instance_id, example.index, example.db_id, tag
+            ):
+                raise ValueError(f"Task identity mismatch at index {index}")
+            records[index] = row
+        if {row["i"] for row in rows} != set(shard_indices(len(examples), num_shards, shard_index)):
+            raise ValueError(f"Missing or misplaced task indices in shard {shard_index}")
+        stats = shard["arms"][tag]
+        if stats["n"] != len(rows):
+            raise ValueError(f"Incomplete shard {shard_index}: summary row count mismatch")
+        shard_stats.append(stats)
+    if set(records) != set(range(len(examples))):
+        raise ValueError("Missing task indices across shards")
+    ordered = [records[index] for index in range(len(examples))]
+    pred_path = out_dir / f"predictions_{tag}.jsonl"
+    temporary = pred_path.with_suffix(".jsonl.tmp")
+    temporary.write_text("".join(json.dumps(row) + "\n" for row in ordered), encoding="utf-8")
+    temporary.replace(pred_path)
+    metadata = dict(shard_stats[0], predictions=str(pred_path),
+                    seconds=round(sum(stats["seconds"] for stats in shard_stats), 2))
+    peaks = [stats["peak_gpu_mem_gb"] for stats in shard_stats if stats["peak_gpu_mem_gb"] is not None]
+    metadata["peak_gpu_mem_gb"] = max(peaks) if peaks else None
+    summary["arms"][tag] = _summarize_records(ordered, metadata)
+    _published_summary(summary, tag)
+    _write_json(out_dir / "summary.json", summary)
+    combined = {"dataset": summary["dataset"], "n_tasks": len(examples), "arms": summary["arms"]}
+    _write_json(out_dir.parent / "spider2_combined_summary.json", combined)
+    archive = shutil.make_archive(str(out_dir.parent.parent / "spider2_lite_results"),
+                                  "zip", str(out_dir.parent.parent), out_dir.parent.name)
+    stats = summary["arms"][tag]
+    print(f"SPIDER2_HEADLINE {tag} {stats['correct']}/{stats['n']} = {stats['execution_accuracy']:.4f}", flush=True)
+    print(f"Wrote {archive}", flush=True)
+    print("SPIDER2_BATCH_RESULT PASS (1/1 arms complete)", flush=True)
+    return summary
 
 
 def _plan_status(text: str) -> str:
@@ -131,6 +251,8 @@ def _eval_spider2_arm(
     retrieve_k: int = 12,
     profile_dir: Path | None = None,
     arctic_published: bool = False,
+    published_base_3b: bool = False,
+    task_indices: list[int] | None = None,
 ) -> dict:
     from text2sql.data import SYSTEM, build_prompt
 
@@ -147,8 +269,11 @@ def _eval_spider2_arm(
         )
 
     pred_path = out_dir / f"predictions_{tag}.jsonl"
-    if pred_path.exists():
-        pred_path.unlink()
+    pred_path.write_text("", encoding="utf-8")
+    if task_indices is None:
+        task_indices = list(range(len(examples)))
+    examples = [examples[index] for index in task_indices]
+    records = []
 
     schemas_cache: dict[str, object] = {}
     values_cache: dict[str, dict[str, list[tuple[str, list[str]]]]] = {}
@@ -219,17 +344,9 @@ def _eval_spider2_arm(
         return _generate(model, tok, messages, max_new_tokens=budget, device=device)
 
     arctic_schemas: dict[str, str] = {}
-    prompt_lengths = []
-    completion_lengths = []
-    plans = []
     n = 0
     n_match = 0
     n_exec = 0
-    n_format = 0
-    n_valid_wrong = 0
-    ladder_sum = 0.0
-    total_attempts = 0
-    retried_count = 0
     t0 = time.time()
 
     pending: list[str] = []
@@ -245,7 +362,6 @@ def _eval_spider2_arm(
             msgs = messages_for(ex)
         if plan:
             msgs, plan_record = _plan_question(msgs, _gen_one, tok, plan_max_new_tokens)
-            plans.append(plan_record)
 
         attempts_payload = None
         chosen_turn = 1
@@ -262,9 +378,6 @@ def _eval_spider2_arm(
                 )
 
             attempts = run_turns(_gen_one, msgs, _check, max_turns=max_turns)
-            total_attempts += len(attempts)
-            if len(attempts) > 1:
-                retried_count += 1
             chosen_idx = chosen_attempt(attempts)
             chosen_turn = chosen_idx + 1
             completion = attempts[chosen_idx].completion
@@ -274,9 +387,9 @@ def _eval_spider2_arm(
             ]
         else:
             if arctic_published and generate_fn is None:
-                completion, prompt_tokens, completion_tokens = arctic.generate(model, tok, msgs, device)
-                prompt_lengths.append(prompt_tokens)
-                completion_lengths.append(completion_tokens)
+                completion, prompt_tokens, completion_tokens = arctic.generate(
+                    model, tok, msgs, device, append_cot=not published_base_3b,
+                )
             elif generate_fn is not None:
                 completion = generate_fn(msgs)
             else:
@@ -290,7 +403,6 @@ def _eval_spider2_arm(
                         device=device,
                     )
                 completion = pending.pop(0)
-            total_attempts += 1
 
         sc = score_spider2_sql(
             completion,
@@ -307,15 +419,10 @@ def _eval_spider2_arm(
             n_match += 1
         if sc.exec_ok:
             n_exec += 1
-        if sc.format > 0:
-            n_format += 1
-        if sc.exec_ok and not sc.rows_match:
-            n_valid_wrong += 1
-        ladder_sum += sc.ladder
 
         rec = {
             "tag": tag,
-            "i": i,
+            "i": task_indices[i],
             "index": ex.index,
             "instance_id": ex.instance_id,
             "db_id": ex.db_id,
@@ -339,6 +446,7 @@ def _eval_spider2_arm(
             rec["attempts"] = attempts_payload
         with pred_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
+        records.append(rec)
 
         if (i + 1) % 15 == 0 or (i + 1) == len(examples):
             elapsed = time.time() - t0
@@ -360,7 +468,7 @@ def _eval_spider2_arm(
 
     rate = n_match / n if n else 0.0
     exec_rate = n_exec / n if n else 0.0
-    vw_rate = n_valid_wrong / n if n else 0.0
+    vw_rate = sum(row["exec_ok"] and not row["rows_match"] for row in records) / n if n else 0.0
     print(
         f"SPIDER2_HEADLINE {tag:30s} {n_match:3d}/{n} = {rate:.4f}  "
         f"runs {exec_rate:.3f}  valid-wrong {vw_rate:.3f}",
@@ -370,13 +478,6 @@ def _eval_spider2_arm(
     stats = {
         "tag": tag,
         "dataset": "spider2-lite-sqlite",
-        "n": n,
-        "correct": n_match,
-        "execution_accuracy": round(rate, 4),
-        "exec_ok_rate": round(exec_rate, 4),
-        "format_rate": round(n_format / n, 4) if n else 0.0,
-        "valid_wrong_rate": round(vw_rate, 4),
-        "mean_ladder": round(ladder_sum / n, 4) if n else 0.0,
         "value_samples": value_samples,
         "schema_style": schema_style,
         "join_keys": join_keys,
@@ -385,32 +486,17 @@ def _eval_spider2_arm(
         "retry": retry,
         "feedback": feedback if retry else None,
         "max_turns": max_turns if retry else 1,
-        "total_attempts": total_attempts,
-        "retried_questions": retried_count,
         "seconds": seconds,
-        "seconds_per_question": round(seconds / n, 2) if n else 0.0,
         "peak_gpu_mem_gb": peak_mem_gb,
         "adapter": str(adapter_path) if adapter_path else None,
         "predictions": str(pred_path),
     }
     if arctic_published:
         stats.update(model=model_name, prompt="arctic_published", max_new_tokens=max_new_tokens,
-                     docs_truncated=False, cap_hits=sum(size >= max_new_tokens for size in completion_lengths))
-        for key, sizes in (("prompt_tokens", prompt_lengths), ("completion_tokens", completion_lengths)):
-            stats[key] = dict(min=min(sizes), median=median(sizes), max=max(sizes)) if sizes else None
+                     docs_truncated=False)
     if plan:
-        lengths = [item["plan_tokens"] for item in plans if item["plan_tokens"] is not None]
-        stats.update(
-            plan=True, plan_max_new_tokens=plan_max_new_tokens, plan_calls=len(plans),
-            plans_used=sum(item["plan_used"] for item in plans),
-            plan_sql_leaks=sum(item["plan_status"] == "sql_leak" for item in plans),
-            plan_empty=sum(item["plan_status"] == "empty" for item in plans),
-            plan_cap_hits=sum(length >= plan_max_new_tokens for length in lengths),
-            mean_plan_tokens=sum(lengths) / len(lengths) if lengths else None,
-            total_plan_seconds=sum(item["plan_seconds"] for item in plans),
-            total_model_calls=total_attempts + len(plans),
-        )
-    return stats
+        stats.update(plan=True, plan_max_new_tokens=plan_max_new_tokens)
+    return _summarize_records(records, stats)
 
 
 def run_spider2_eval(
@@ -440,6 +526,10 @@ def run_spider2_eval(
     retrieve_k: int = 12,
     profile_dir: Path | None = None,
     arctic_published: bool = False,
+    published_base_3b: bool = False,
+    num_shards: int = 1,
+    shard_index: int = 0,
+    merge_shards: int | None = None,
 ) -> dict:
     """Evaluate base and/or adapter arm(s) on Spider 2.0-Lite SQLite (135 local* tasks).
 
@@ -450,6 +540,12 @@ def run_spider2_eval(
     profile_dir (default outputs/profiles).
     """
     ensure_pythonpath()
+    shard_indices(0, num_shards, shard_index)
+    if merge_shards is not None and (merge_shards < 1 or num_shards != 1 or shard_index != 0):
+        raise ValueError("--merge-shards requires N >= 1 and cannot be combined with shard selection")
+    if published_base_3b and not arctic_published:
+        raise ValueError("--published-base-3b requires --arctic-published")
+    base_tag = BASE_PUBLISHED_TAG if published_base_3b else arctic.TAG if arctic_published else "base"
     if arctic_published:
         if retry or plan or retrieve_mode != "off" or skip_base or adapter is not None:
             raise ValueError("--arctic-published is single-shot, base only, without adapters or retrieval")
@@ -458,7 +554,7 @@ def run_spider2_eval(
         skip_rl = True
         smoke = False
         value_samples = 2
-        out_name = out_name or f"spider2_{arctic.TAG}"
+        out_name = out_name or f"spider2_{base_tag}"
     if plan and (not retry or batch_size != 1):
         raise ValueError("--plan requires --retry with batch size 1")
     if plan_max_new_tokens < 1:
@@ -473,6 +569,8 @@ def run_spider2_eval(
         tag = _check_tag(tag)
     if skip_base and skip_rl:
         raise ValueError("Cannot pass both --skip-base and --skip-rl")
+    if (num_shards > 1 or merge_shards is not None) and skip_base == skip_rl:
+        raise ValueError("Sharding requires exactly one arm (--skip-base or --skip-rl)")
 
     cfg = load_config()
     model_name = cfg["model"]["smoke" if smoke else "main"]
@@ -480,10 +578,12 @@ def run_spider2_eval(
     # Spider 2.0 queries often use CTEs / window functions; allow at least 512 tokens.
     max_new_tokens = max(max_new_tokens, 512)
     if arctic_published:
-        model_name = arctic.MODEL
+        model_name = BASE_PUBLISHED_MODEL if published_base_3b else arctic.MODEL
         max_new_tokens = arctic.MAX_NEW_TOKENS
         schema_style = "arctic_published"
         cfg = {**cfg, "model": {**cfg["model"], "load_in_4bit": True}}
+        if published_base_3b:
+            cfg["model"].update(compute_dtype="float16", require_4bit=True)
 
     spider2_root = resolve_spider2_root(spider2_dir)
     examples = load_spider2_sqlite_examples(spider2_root, limit=limit)
@@ -521,11 +621,22 @@ def run_spider2_eval(
     if plan:
         summary.update(plan=True, plan_max_new_tokens=plan_max_new_tokens)
 
+    active_tag = tag if skip_base else base_tag
+    if merge_shards is not None:
+        return _merge_shards(out_dir, examples, summary, active_tag, merge_shards)
+    selected_indices = shard_indices(len(examples), num_shards, shard_index)
+    if num_shards > 1:
+        (out_dir / "summary.json").unlink(missing_ok=True)
+        out_dir = out_dir / "shards" / f"shard{shard_index}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        summary.update(num_shards=num_shards, shard_index=shard_index)
+    (out_dir / "summary.json").unlink(missing_ok=True)
+
     if not skip_base:
-        base_tag = arctic.TAG if arctic_published else "base"
         summary["arms"][base_tag] = _eval_spider2_arm(
             tag=base_tag,
             arctic_published=arctic_published,
+            published_base_3b=published_base_3b,
             model_name=model_name,
             smoke=smoke,
             cfg=cfg,
@@ -549,11 +660,11 @@ def run_spider2_eval(
             retrieve_mode=retrieve_mode,
             retrieve_k=retrieve_k,
             profile_dir=profile_dir,
+            task_indices=selected_indices,
         )
 
-    if arctic_published:
-        for key in ("prompt", "docs_truncated", "prompt_tokens", "completion_tokens", "cap_hits"):
-            summary[key] = summary["arms"][arctic.TAG][key]
+    if arctic_published and num_shards == 1:
+        _published_summary(summary, base_tag)
 
     if not skip_rl:
         summary["arms"][tag] = _eval_spider2_arm(
@@ -581,7 +692,8 @@ def run_spider2_eval(
             retrieve_mode=retrieve_mode,
             retrieve_k=retrieve_k,
             profile_dir=profile_dir,
+            task_indices=selected_indices,
         )
 
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    _write_json(out_dir / "summary.json", summary)
     return summary
