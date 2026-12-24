@@ -10,6 +10,7 @@ Writes: outputs/<name>/{summary.json, predictions_<tag>.jsonl}; <profile_dir>/<d
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -41,6 +42,59 @@ from rl.spider2_lite import (
 )
 
 
+PLAN_SYSTEM = (
+    "You are an expert SQLite query planner. Produce a short execution plan, not a SQL query. "
+    "Use only table and column names present in the schema. Identify the required tables, "
+    "columns, joins, filters, aggregations, grouping, ordering and limits. "
+    "Omit unnecessary steps. Do not write SQL."
+)
+
+
+def _plan_status(text: str) -> str:
+    if not text:
+        return "empty"
+    if re.search(r"```\s*(?:sql|sqlite)\b|</?sql\s*>", text, re.I):
+        return "sql_leak"
+    statement = re.sub(r"^(?:SQL:\s*)?(?:```\s*)?(?:--[^\n]*\n\s*|/\*.*?\*/\s*)*", "", text, flags=re.I | re.S)
+    if re.match(
+        r"\(*\s*(?:SELECT\b(?!\s+the\s)|WITH\b.*?\bAS\s*\(|VALUES\s*\()",
+        statement, re.I | re.S,
+    ):
+        return "sql_leak"
+    return "ok"
+
+
+def _plan_question(messages: list[dict], generate: Callable, tokenizer, budget: int) -> tuple[list[dict], dict]:
+    """Return a fresh SQL prompt or the untouched original, plus planner diagnostics."""
+    system, user = messages
+    prefix = user["content"].removesuffix("SQL:")
+    planner = [
+        {"role": "system", "content": PLAN_SYSTEM},
+        {"role": "user", "content": prefix + "Plan:"},
+    ]
+    start = time.perf_counter()
+    raw = generate(planner, budget)
+    seconds = time.perf_counter() - start
+    text = raw.strip()
+    status = _plan_status(text)
+    tokens = len(tokenizer.encode(raw, add_special_tokens=False)) if tokenizer is not None else None
+    # plan_used means planner output was injected into the SQL prompt, including sql_leak.
+    plan_used = status in ("ok", "sql_leak")
+    if plan_used:
+        label = "Suggested plan"
+        if status == "sql_leak":
+            label += " (the planner wrote SQL; treat it only as a suggestion, not the final answer)"
+        prompt = (
+            f"{prefix}\n{label}: {text}\n\n"
+            "Use the plan as guidance. Verify identifiers against the schema.\nSQL:"
+        )
+        messages = [system, {"role": "user", "content": prompt}]
+    return messages, {
+        "plan": raw, "plan_status": status, "plan_used": plan_used,
+        "plan_tokens": tokens, "plan_seconds": seconds,
+    }
+
+
 def _check_retrieve(mode: str, k: int) -> None:
     if mode not in RETRIEVE_MODES:
         raise ValueError(f"Unknown retrieve mode {mode!r}; choose from {RETRIEVE_MODES}")
@@ -62,6 +116,8 @@ def _eval_spider2_arm(
     batch_size: int = 1,
     value_samples: int = 0,
     retry: bool = False,
+    plan: bool = False,
+    plan_max_new_tokens: int = 128,
     max_turns: int = 3,
     feedback: str = "error",
     max_schema_chars: int = DEFAULT_MAX_SCHEMA_CHARS,
@@ -154,6 +210,12 @@ def _eval_spider2_arm(
             {"role": "user", "content": build_prompt(ex.question, schema_text)},
         ]
 
+    def _gen_one(messages: list[dict], budget: int = max_new_tokens) -> str:
+        if generate_fn is not None:
+            return generate_fn(messages)
+        return _generate(model, tok, messages, max_new_tokens=budget, device=device)
+
+    plans = []
     n = 0
     n_match = 0
     n_exec = 0
@@ -169,15 +231,13 @@ def _eval_spider2_arm(
         db_file = spider2_db_path(spider2_root, ex.db_id)
         schema = get_schema(ex.db_id, db_file)
         msgs = messages_for(ex)
+        if plan:
+            msgs, plan_record = _plan_question(msgs, _gen_one, tok, plan_max_new_tokens)
+            plans.append(plan_record)
 
         attempts_payload = None
         chosen_turn = 1
         if retry:
-            def _gen_one(m: list[dict]) -> str:
-                if generate_fn is not None:
-                    return generate_fn(m)
-                return _generate(model, tok, m, max_new_tokens=max_new_tokens, device=device)
-
             def _check(comp: str):
                 return check_answer(
                     db_file,
@@ -252,6 +312,8 @@ def _eval_spider2_arm(
             "error": sc.error,
             "error_type": sc.error_type,
         }
+        if plan:
+            rec.update(plan_record)
         if retry:
             rec["chosen_turn"] = chosen_turn
             rec["attempts"] = attempts_payload
@@ -311,6 +373,18 @@ def _eval_spider2_arm(
         "adapter": str(adapter_path) if adapter_path else None,
         "predictions": str(pred_path),
     }
+    if plan:
+        lengths = [item["plan_tokens"] for item in plans if item["plan_tokens"] is not None]
+        stats.update(
+            plan=True, plan_max_new_tokens=plan_max_new_tokens, plan_calls=len(plans),
+            plans_used=sum(item["plan_used"] for item in plans),
+            plan_sql_leaks=sum(item["plan_status"] == "sql_leak" for item in plans),
+            plan_empty=sum(item["plan_status"] == "empty" for item in plans),
+            plan_cap_hits=sum(length >= plan_max_new_tokens for length in lengths),
+            mean_plan_tokens=sum(lengths) / len(lengths) if lengths else None,
+            total_plan_seconds=sum(item["plan_seconds"] for item in plans),
+            total_model_calls=total_attempts + len(plans),
+        )
     return stats
 
 
@@ -328,6 +402,8 @@ def run_spider2_eval(
     batch_size: int = 1,
     value_samples: int = 0,
     retry: bool = False,
+    plan: bool = False,
+    plan_max_new_tokens: int = 128,
     max_turns: int = 3,
     feedback: str = "error",
     max_schema_chars: int = DEFAULT_MAX_SCHEMA_CHARS,
@@ -348,6 +424,10 @@ def run_spider2_eval(
     profile_dir (default outputs/profiles).
     """
     ensure_pythonpath()
+    if plan and (not retry or batch_size != 1):
+        raise ValueError("--plan requires --retry with batch size 1")
+    if plan_max_new_tokens < 1:
+        raise ValueError("--plan-max-new-tokens must be at least 1")
     if feedback not in FEEDBACK_MODES:
         raise ValueError(f"Unknown feedback mode {feedback!r}; choose from {FEEDBACK_MODES}")
     if schema_style not in SCHEMA_STYLES:
@@ -398,6 +478,9 @@ def run_spider2_eval(
         "arms": {},
     }
 
+    if plan:
+        summary.update(plan=True, plan_max_new_tokens=plan_max_new_tokens)
+
     if not skip_base:
         summary["arms"]["base"] = _eval_spider2_arm(
             tag="base",
@@ -412,6 +495,8 @@ def run_spider2_eval(
             batch_size=batch_size,
             value_samples=value_samples,
             retry=retry,
+            plan=plan,
+            plan_max_new_tokens=plan_max_new_tokens,
             max_turns=max_turns,
             feedback=feedback,
             max_schema_chars=max_schema_chars,
@@ -438,6 +523,8 @@ def run_spider2_eval(
             batch_size=batch_size,
             value_samples=value_samples,
             retry=retry,
+            plan=plan,
+            plan_max_new_tokens=plan_max_new_tokens,
             max_turns=max_turns,
             feedback=feedback,
             max_schema_chars=max_schema_chars,
@@ -452,4 +539,3 @@ def run_spider2_eval(
 
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
-

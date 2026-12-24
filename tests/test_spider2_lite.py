@@ -357,6 +357,114 @@ def test_end_to_end_spider2_eval_single_pass_and_retry_and_compare(tmp_path: Pat
     assert pair["shared"] == 2 and pair["fixed"] == 1 and pair["regressed"] == 0
 
 
+@pytest.fixture
+def bind_eval(tmp_path):
+    root = _make_synthetic_spider2(tmp_path)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / "outputs")
+
+    def evaluate(**kwargs):
+        summary = run_spider2_eval(
+            paths, spider2_dir=root, limit=1, skip_base=True, value_samples=5,
+            retry=True, feedback="bind", **kwargs,
+        )
+        arm = summary["arms"]["rl"]
+        return arm, json.loads(Path(arm["predictions"]).read_text())
+
+    return evaluate
+
+
+def test_plan_once_before_three_sql_attempts(bind_eval, monkeypatch):
+    from unittest.mock import Mock
+    import rl.ops.spider2_eval as evaluator
+    from text2sql.data import SYSTEM
+
+    plan = "Select the paid orders and sum orders.amount."
+    bad = "<sql>SELECT SUM(T1.amount) FROM customers AS T1 JOIN orders AS T2 ON T1.id = T2.customer_id</sql>"
+    good = "<sql>SELECT SUM(amount) FROM orders WHERE status = 'paid'</sql>"
+    tok = Mock()
+    tok.encode.return_value = list(range(128))
+    generate = Mock(side_effect=[plan, bad, bad, good])
+    check = Mock(wraps=evaluator.check_answer)
+    score = Mock(wraps=evaluator.score_spider2_sql)
+    monkeypatch.setattr(evaluator, "_load_model", lambda *args, **kwargs: (None, tok, "cpu"))
+    monkeypatch.setattr(evaluator, "_generate", generate)
+    monkeypatch.setattr(evaluator, "check_answer", check)
+    monkeypatch.setattr(evaluator, "score_spider2_sql", score)
+    arm, record = bind_eval(plan=True)
+    calls = generate.call_args_list
+    assert [call.kwargs["max_new_tokens"] for call in calls] == [128, 512, 512, 512]
+    planner, first, second, third = [call.args[2] for call in calls]
+    assert len(planner) == len(first) == 2
+    assert planner[0]["content"] != SYSTEM and first[0]["content"] == SYSTEM
+    assert planner[1]["content"].endswith("Plan:")
+    assert first[1]["content"].startswith(planner[1]["content"][:-5])
+    assert plan in first[1]["content"] and first[1]["content"].endswith("SQL:")
+    assert second[:2] == first and third[:4] == second
+    for messages in (second, third):
+        assert messages[-2] == {"role": "assistant", "content": bad}
+        assert "write T2.amount" in messages[-1]["content"]
+    assert [call.args[1] for call in check.call_args_list] == [bad, bad, good]
+    assert [call.args[0] for call in score.call_args_list] == [good]
+    assert record["plan"] == plan and record["plan_status"] == "ok" and record["plan_used"]
+    assert record["plan_seconds"] == arm["total_plan_seconds"] >= 0
+    assert record["plan_tokens"] == arm["mean_plan_tokens"] == 128
+    assert arm["plan_cap_hits"] == arm["plan_calls"] == arm["plans_used"] == 1
+    assert arm["total_model_calls"] == 4 and arm["total_attempts"] == record["chosen_turn"] == 3
+
+
+def _bind_prompt_with_planner_output(bind_eval, output):
+    from text2sql.data import SYSTEM, build_prompt
+
+    calls = []
+
+    def generate(messages):
+        calls.append(messages)
+        if output is not None and len(calls) == 1:
+            return output
+        return "<sql>SELECT SUM(amount) FROM orders WHERE status = 'paid'</sql>"
+
+    arm, record = bind_eval(generate_fn=generate, **({"plan": True} if output is not None else {}))
+    assert len(calls) == (2 if output is not None else 1)
+    system, user = calls[-1]
+    assert system["content"] == SYSTEM
+    schema = user["content"].split("Database schema:\n")[1].split("\n\nQuestion:")[0]
+    assert arm["total_attempts"] == arm["correct"] == 1
+    if output is not None:
+        assert record["plan"].strip() == output.strip()
+        assert arm["total_model_calls"] == 2
+    return arm, record, user["content"], build_prompt(record["question"], schema)
+
+
+@pytest.mark.parametrize("output", [None, "  "])
+def test_original_bind_prompt_without_usable_plan(bind_eval, output):
+    arm, record, prompt, original = _bind_prompt_with_planner_output(bind_eval, output)
+    assert prompt == original
+    if output is None:
+        assert "plan" not in record and "plan" not in arm
+    else:
+        assert record["plan_status"] == "empty" and record["plan_used"] is False
+        assert arm["plan_empty"] == 1
+        assert arm["plan_sql_leaks"] == arm["plans_used"] == 0
+
+
+@pytest.mark.parametrize("output", [
+    "  SELECT 1\n", "-- query\nSELECT * FROM orders",
+    "WITH q AS (SELECT 1) SELECT * FROM q",
+    "Here:\n```SQL\nSELECT 1\n```", "<sql>SELECT 1</sql>",
+])
+def test_bind_prompt_uses_leaked_sql_as_suggestion(bind_eval, output):
+    arm, record, prompt, original = _bind_prompt_with_planner_output(bind_eval, output)
+    assert prompt == (
+        original.removesuffix("SQL:")
+        + "\nSuggested plan (the planner wrote SQL; treat it only as a suggestion, "
+        f"not the final answer): {output.strip()}\n\n"
+        "Use the plan as guidance. Verify identifiers against the schema.\nSQL:"
+    )
+    assert record["plan_status"] == "sql_leak" and record["plan_used"] is True
+    assert arm["plan_empty"] == 0
+    assert arm["plan_sql_leaks"] == arm["plans_used"] == 1
+
+
 def test_end_to_end_spider2_eval_with_columns_join_keys_and_bind(tmp_path: Path):
     root = _make_synthetic_spider2(tmp_path)
     paths = replace(resolve_paths(load_config()), outputs=tmp_path / "outputs")
@@ -434,4 +542,3 @@ def test_real_staged_spider2_dataset_if_present():
             assert len(txt) <= 8000
             seen_dbs.add(ex.db_id)
     assert len(seen_dbs) == 30
-

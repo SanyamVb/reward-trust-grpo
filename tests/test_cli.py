@@ -127,6 +127,33 @@ def test_eval_spider2_passes_retrieve_flags(monkeypatch: pytest.MonkeyPatch) -> 
     assert seen["profile_dir"] == Path("/tmp/profiles")
 
 
+def test_spider2_plan_flags(monkeypatch):
+    import rl.ops.spider2_eval as spider2_eval
+
+    seen = {}
+    monkeypatch.setattr(spider2_eval, "run_spider2_eval", lambda _paths, **kw: seen.update(kw))
+    parser = run.build_parser()
+    args = ["eval", "--dataset", "spider2-lite", "--retry", "--feedback", "bind"]
+    run.cmd_eval(parser.parse_args(args))
+    assert seen["plan"] is False and seen["plan_max_new_tokens"] == 128
+    run.cmd_eval(parser.parse_args(args + ["--plan", "--plan-max-new-tokens", "64"]))
+    assert seen["plan"] is True and seen["plan_max_new_tokens"] == 64
+    assert seen["feedback"] == "bind" and seen["max_turns"] == 3
+
+
+@pytest.mark.parametrize("extra", [
+    ["--retry"],
+    ["--dataset", "spider2-lite"],
+    ["--dataset", "spider2-lite", "--retry", "--plan-max-new-tokens", "0"],
+    ["--dataset", "spider2-lite", "--retry", "--batch-size", "2"],
+])
+def test_invalid_plan_flags(extra):
+    args = run.build_parser().parse_args(["eval", "--plan", *extra])
+    with pytest.raises(SystemExit) as exc:
+        run.cmd_eval(args)
+    assert exc.value.code == 2
+
+
 def test_retrieve_flags_are_validated() -> None:
     for extra in (["--retrieve", "lexical"], ["--dataset", "spider2-lite", "--retrieve-k", "0"]):
         with pytest.raises(SystemExit) as exc:

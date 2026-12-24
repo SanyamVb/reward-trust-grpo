@@ -154,6 +154,12 @@ def cmd_eval(args: argparse.Namespace) -> None:
     adapter = Path(args.adapter) if args.adapter else None
     retry = getattr(args, "retry", False)
     dataset = getattr(args, "dataset", "spider")
+    if args.plan and (dataset != "spider2-lite" or not retry):
+        print("--plan requires --dataset spider2-lite --retry")
+        raise SystemExit(2)
+    if args.plan_max_new_tokens < 1:
+        print("--plan-max-new-tokens must be at least 1")
+        raise SystemExit(2)
     if args.feedback != "error" and not retry:
         print("--feedback only applies with --retry")
         raise SystemExit(2)
@@ -185,6 +191,8 @@ def cmd_eval(args: argparse.Namespace) -> None:
             batch_size=args.batch_size,
             value_samples=args.values,
             retry=retry,
+            plan=args.plan,
+            plan_max_new_tokens=args.plan_max_new_tokens,
             max_turns=args.max_turns,
             feedback=args.feedback,
             schema_style=args.schema_style,
@@ -324,6 +332,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Self-correction: retry on parse/DB error (up to --max-turns), base vs RL",
     )
     sp.add_argument("--max-turns", type=int, default=3, help="Max attempts when --retry")
+    sp.add_argument("--plan", action="store_true", help="Plan once before Spider2 SQL retries")
+    sp.add_argument("--plan-max-new-tokens", type=int, default=128, help="Token limit for --plan")
     sp.add_argument(
         "--feedback",
         choices=["error", "hints", "hints_empty", "bind"],
