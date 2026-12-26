@@ -458,6 +458,9 @@ def _eval_spider2_arm(
             model, tok, device = _load_model(
                 model_name, smoke=smoke, cfg=cfg, adapter_path=adapter_path,
             )
+        if model is not None and getattr(model, "generation_config", None) is not None:
+            # Long retry prompts OOM on a T4 if the whole prompt is prefilled at once.
+            model.generation_config.prefill_chunk_size = 512
         return arctic.generate(model, tok, messages, device, append_cot=True)
 
     arctic_schemas: dict[str, str] = {}

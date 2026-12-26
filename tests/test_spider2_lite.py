@@ -264,6 +264,14 @@ def test_arctic_retry_triggers_and_feedback(arctic_retry_eval, sql, outcome):
                 assert term in hint
 
 
+def test_arctic_retry_sets_prefill_chunk_size(arctic_retry_eval):
+    evaluate, loader, generate, _ = arctic_retry_eval
+    evaluate(['SELECT c.amount, c.status FROM customers c', 'SELECT amount FROM orders'])
+    model = loader.return_value[0]
+    assert generate.call_count >= 1
+    assert model.generation_config.prefill_chunk_size == 512
+
+
 @pytest.mark.parametrize('kwargs', [
     dict(plan=True), dict(retrieve_mode='lexical'), dict(adapter=Path('fake')),
     dict(skip_base=True), dict(join_keys=True), dict(schema_style='columns'),
