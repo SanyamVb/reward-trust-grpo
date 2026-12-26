@@ -1,4 +1,4 @@
-"""Build the 15-arm Spider 2.0-Lite SQLite evaluation notebook (Arm 15 selected)."""
+"""Build the 16-arm Spider 2.0-Lite SQLite evaluation notebook (Arm 16 selected)."""
 from __future__ import annotations
 
 import json
@@ -17,7 +17,7 @@ def code(source: str) -> None:
                   "outputs": [], "source": source.strip("\n").splitlines(True)})
 
 md(r'''
-# Spider 2.0-Lite SQLite Eval — 15 Arms (excluding RL-TRL)
+# Spider 2.0-Lite SQLite Eval — 16 Arms (excluding RL-TRL)
 
 Evaluates the existing Qwen2.5-Coder-3B-Instruct (4-bit) base model and LoRA adapters
 (sft-matched-adapter, rl-unsloth-adapter) on all **135** Spider 2.0-Lite SQLite (local*)
@@ -40,12 +40,19 @@ tasks across 30 databases, with zero retraining.
 | 13 | rl_unsloth_values_plan_bind_retry | spider2_rl_unsloth_values_plan_bind_retry | rl-unsloth-adapter | 5, `--plan --plan-max-new-tokens 128` | bind |
 | 14 | arctic_7b_published_prompt | spider2_arctic_7b_published_prompt | none | 2 | none |
 | 15 | base_3b_published_prompt | spider2_base_3b_published_prompt | none | 2 | none |
+| 16 | arctic_7b_published_bind_retry | spider2_arctic_7b_published_bind_retry | none | 2 | bind, errors + empty/all-NULL, max 3 turns |
 
 Arms 9-11 change one thing at a time on arm 8. Arm 12 is arm 9 plus `--retrieve lexical`: the
 prompt leads with the columns and joins retrieved for the question and the whole external
 document, and bind feedback suggests the retrieved columns. Database profiles are built on first
 use into /kaggle/working/outputs/profiles/. Arm 13 adds one short plan per question to arm 9.
-`RUN_ONLY` in cell 6 selects only arm 15: Qwen/Qwen2.5-Coder-3B-Instruct, no adapter,
+`RUN_ONLY` in cell 6 selects only arm 16: arm 14 plus error, empty/all-NULL and column-bind
+feedback, up to two retries. Turn 1 is required from the attached kernel output
+`sanyamverma03/spider-2-0-lite-sqlite-eval-arm-14`; missing seeds fail before model work.
+It keeps Arctic's assistant prefill, last-fence extraction and 4096-token budget per turn,
+and runs one model-sharded worker seeing both T4s. Token totals include seeded turn 1;
+per-attempt counts and cap hits are retained. Arms 14 and 15 remain available unchanged.
+Arm 15 uses Qwen/Qwen2.5-Coder-3B-Instruct, no adapter,
 NF4 4-bit with fp16 compute, using exactly arm 14's published Arctic system/user messages, two sample
 values, greedy single-shot decoding, 4096 new tokens and last SQL-fence extraction.
 Arm 15 runs two independent model replicas, one per visible GPU, over strided task halves;
@@ -229,7 +236,7 @@ def _worker(gpu):
             status[job[0]] = {"state": f"ERROR {e!r}"}
 
 ALL_GPUS = ",".join(str(g) for g in GPU_IDS)
-SHARD_ARMS = {"spider2_arctic_7b_published_prompt"}  # arms run alone, seeing every GPU
+SHARD_ARMS = {"spider2_arctic_7b_published_prompt", "spider2_arctic_7b_published_bind_retry"}
 DATA_PARALLEL_ARMS = {"spider2_base_3b_published_prompt"}
 EXCLUSIVE_ARMS = SHARD_ARMS | DATA_PARALLEL_ARMS
 shard_jobs = []
@@ -249,6 +256,24 @@ def submit(name, args):
 
 code(r'''
 # 6. Queue the target arms (skipping RL-TRL).
+RUN_ONLY = ["arctic_7b_published_bind_retry"]
+
+def find_seed_predictions():
+    candidates = sorted(glob.glob("/kaggle/input/**/predictions_arctic_7b_published_prompt.jsonl", recursive=True))
+    print("Arm 14 seed prediction candidates:", candidates)
+    if not candidates:
+        raise FileNotFoundError(
+            "Arm 16 requires predictions_arctic_7b_published_prompt.jsonl under /kaggle/input. "
+            "Attach kernel output sanyamverma03/spider-2-0-lite-sqlite-eval-arm-14; "
+            "turn 1 will not be regenerated."
+        )
+    preferred = [path for path in candidates if "spider2_arctic_7b_published_prompt" in path]
+    selected = (preferred or candidates)[0]
+    print("Arm 16 turn-1 seeds:", selected)
+    return selected
+
+SEED_PREDICTIONS = find_seed_predictions() if RUN_ONLY is None or "arctic_7b_published_bind_retry" in RUN_ONLY else None
+
 ARMS = [
     ("base", "spider2_base", "base", ["--skip-rl"]),
     ("base_values", "spider2_base_values", "base", ["--skip-rl", "--values", "5"]),
@@ -267,10 +292,10 @@ ARMS = [
     ("rl_unsloth_values_plan_bind_retry", "spider2_rl_unsloth_values_plan_bind_retry", "rl_unsloth_values_plan_bind_retry", ["--skip-base", "--tag", "rl_unsloth_values_plan_bind_retry", "--values", "5", "--plan", "--plan-max-new-tokens", "128", "--retry", "--feedback", "bind", "--adapter", ADAPTERS["rl_unsloth"]]),
     ("arctic_7b_published_prompt", "spider2_arctic_7b_published_prompt", "arctic_7b_published_prompt", ["--skip-rl", "--arctic-published"]),
     ("base_3b_published_prompt", "spider2_base_3b_published_prompt", "base_3b_published_prompt", ["--skip-rl", "--arctic-published", "--published-base-3b"]),
+    ("arctic_7b_published_bind_retry", "spider2_arctic_7b_published_bind_retry", "arctic_7b_published_bind_retry", ["--skip-rl", "--arctic-published", "--retry", "--feedback", "bind", "--max-turns", "3", "--seed-predictions", SEED_PREDICTIONS]),
 ]
 
 # None runs every arm; a list of arm names runs only those.
-RUN_ONLY = ["base_3b_published_prompt"]
 ARMS = [a for a in ARMS if RUN_ONLY is None or a[0] in RUN_ONLY]
 if any('--adapter' in args for _, _, _, args in ARMS):
     for k, v in ADAPTERS.items():

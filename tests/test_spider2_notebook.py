@@ -21,6 +21,8 @@ import pytest
 NOTEBOOK_DIR = Path(__file__).resolve().parents[1] / "notebooks" / "spider2_lite"
 BASE_TAG = "base_3b_published_prompt"
 BASE_FOLDER = f"spider2_{BASE_TAG}"
+RETRY_TAG = "arctic_7b_published_bind_retry"
+RETRY_FOLDER = f"spider2_{RETRY_TAG}"
 
 
 def _sources():
@@ -42,22 +44,57 @@ def test_notebook_regeneration_and_python39_compilation(tmp_path):
             compile(source, f"cell{index}", "exec")
 
 
-def test_notebook_arm15_wiring_and_arm14_preserved():
+def test_notebook_arm16_wiring_and_arms14_15_preserved():
     source = _sources()[6]
     tree = ast.parse(source)
     assignments = [node for node in tree.body if isinstance(node, ast.Assign)]
     arms_node = next(node for node in assignments if ast.unparse(node.targets[0]) == "ARMS")
-    namespace = {"ADAPTERS": {"rl_unsloth": "rl", "sft_matched": "sft"}, "OUT": "out"}
+    namespace = {"ADAPTERS": {"rl_unsloth": "rl", "sft_matched": "sft"}, "OUT": "out",
+                 "SEED_PREDICTIONS": "seed.jsonl"}
     exec(compile(ast.Module(body=[arms_node], type_ignores=[]), "arms", "exec"), namespace)
     arms = namespace["ARMS"]
-    assert len(arms) == 15
-    assert arms[-1] == (BASE_TAG, BASE_FOLDER, BASE_TAG,
+    assert len(arms) == 16
+    assert arms[-1] == (RETRY_TAG, RETRY_FOLDER, RETRY_TAG,
+                        ["--skip-rl", "--arctic-published", "--retry", "--feedback", "bind",
+                         "--max-turns", "3", "--seed-predictions", "seed.jsonl"])
+    assert arms[-2] == (BASE_TAG, BASE_FOLDER, BASE_TAG,
                         ["--skip-rl", "--arctic-published", "--published-base-3b"])
-    assert arms[-2] == ("arctic_7b_published_prompt", "spider2_arctic_7b_published_prompt",
+    assert arms[-3] == ("arctic_7b_published_prompt", "spider2_arctic_7b_published_prompt",
                         "arctic_7b_published_prompt", ["--skip-rl", "--arctic-published"])
     selection = next(node for node in assignments if ast.unparse(node.targets[0]) == "RUN_ONLY")
-    assert ast.literal_eval(selection.value) == [BASE_TAG]
-    assert "selects only arm 15" in _sources()[0]
+    assert ast.literal_eval(selection.value) == [RETRY_TAG]
+    assert "selects only arm 16" in _sources()[0]
+
+
+@pytest.mark.parametrize('selection', [[RETRY_TAG], [BASE_TAG], None])
+@pytest.mark.parametrize('candidates', [[], ['/kaggle/input/other/seed.jsonl',
+                                         '/kaggle/input/kernel/outputs/spider2_arctic_7b_published_prompt/seed.jsonl']])
+def test_notebook_seed_discovery(selection, candidates, capsys):
+    tree = ast.parse(_sources()[6])
+    prefix = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'ARMS':
+            break
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'RUN_ONLY':
+            continue
+        prefix.append(node)
+    finder = Mock(return_value=candidates)
+    namespace = dict(RUN_ONLY=selection, glob=SimpleNamespace(glob=finder))
+    source = compile(ast.Module(body=prefix, type_ignores=[]), 'seed discovery', 'exec')
+    selected = selection is None or RETRY_TAG in selection
+    if selected and not candidates:
+        with pytest.raises(FileNotFoundError, match='arm-14'):
+            exec(source, namespace)
+    else:
+        exec(source, namespace)
+        assert namespace['SEED_PREDICTIONS'] == (candidates[-1] if selected else None)
+    assert finder.call_count == int(selected)
+    if selected:
+        assert finder.call_args.args == ('/kaggle/input/**/predictions_arctic_7b_published_prompt.jsonl',)
+        assert finder.call_args.kwargs == dict(recursive=True)
+        output = capsys.readouterr().out
+        for path in candidates:
+            assert path in output
 
 
 def _runner(tmp_path, gpu_count):
@@ -72,7 +109,7 @@ def _runner(tmp_path, gpu_count):
         ROOT=str(tmp_path), OUT=str(outputs), LOGS=str(logs), SPIDER2_DIR="synthetic",
     )
     exec(compile(_sources()[5], "runner", "exec"), namespace)
-    assert namespace["SHARD_ARMS"] == {"spider2_arctic_7b_published_prompt"}
+    assert namespace["SHARD_ARMS"] == {"spider2_arctic_7b_published_prompt", RETRY_FOLDER}
     assert namespace["DATA_PARALLEL_ARMS"] == {BASE_FOLDER}
     return namespace, subprocess
 
@@ -122,7 +159,8 @@ def test_notebook_two_replicas_wait_then_merge(tmp_path, failure):
 
 
 @pytest.mark.parametrize("arm,gpu_count,gpu", [(BASE_FOLDER, 1, 0),
-                                               ("spider2_arctic_7b_published_prompt", 2, "0,1")])
+                                               ("spider2_arctic_7b_published_prompt", 2, "0,1"),
+                                               (RETRY_FOLDER, 2, "0,1")])
 def test_notebook_single_gpu_fallback_and_arctic_model_sharding(tmp_path, arm, gpu_count, gpu):
     namespace, subprocess = _runner(tmp_path, gpu_count)
 

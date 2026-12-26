@@ -154,6 +154,9 @@ def cmd_eval(args: argparse.Namespace) -> None:
     adapter = Path(args.adapter) if args.adapter else None
     retry = getattr(args, "retry", False)
     dataset = getattr(args, "dataset", "spider")
+    if args.seed_predictions and not (args.arctic_published and retry and not args.published_base_3b):
+        print("--seed-predictions requires --arctic-published --retry (not --published-base-3b)")
+        raise SystemExit(2)
     if args.published_base_3b and not args.arctic_published:
         print("--published-base-3b requires --arctic-published")
         raise SystemExit(2)
@@ -161,12 +164,12 @@ def cmd_eval(args: argparse.Namespace) -> None:
         print("Shard options require --dataset spider2-lite")
         raise SystemExit(2)
     if args.arctic_published and (
-        dataset != "spider2-lite" or retry or args.plan or args.retrieve != "off"
+        dataset != "spider2-lite" or (retry and args.published_base_3b) or args.plan or args.retrieve != "off"
         or adapter is not None or args.skip_base or args.join_keys or args.schema_style != "keys"
         or args.values not in (0, 2) or args.batch_size != 1
     ):
         print("--arctic-published requires --dataset spider2-lite, batch size 1 and fixed schema "
-              "(2 values); incompatible with --retry, --plan, --retrieve lexical, --adapter, "
+              "(2 values); incompatible with --published-base-3b --retry, --plan, --retrieve lexical, --adapter, "
               "--skip-base, --join-keys or --schema-style columns")
         raise SystemExit(2)
     if args.plan and (dataset != "spider2-lite" or not retry):
@@ -198,6 +201,7 @@ def cmd_eval(args: argparse.Namespace) -> None:
             spider2_dir=args.spider2_dir,
             arctic_published=args.arctic_published,
             published_base_3b=args.published_base_3b,
+            seed_predictions=args.seed_predictions,
             num_shards=args.num_shards,
             shard_index=args.shard_index,
             merge_shards=args.merge_shards,
@@ -350,6 +354,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Spider2-lite: published Arctic prompt, default Arctic-Text2SQL-R1-7B (implies --skip-rl)")
     sp.add_argument("--published-base-3b", action="store_true",
                     help="With --arctic-published: use Qwen2.5-Coder-3B-Instruct without an adapter")
+    sp.add_argument("--seed-predictions", default=None,
+                    help="Arctic published retry only: reuse validated turn-1 predictions JSONL")
     sp.add_argument("--num-shards", type=int, default=1, help="Spider2-lite: strided task shard count")
     sp.add_argument("--shard-index", type=int, default=0, help="Spider2-lite: zero-based shard index")
     sp.add_argument("--merge-shards", type=int, default=None,

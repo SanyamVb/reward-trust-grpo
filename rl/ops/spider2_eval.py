@@ -16,16 +16,19 @@ import sys
 import time
 from pathlib import Path
 from statistics import median
-from typing import Callable
+from typing import Callable, Sequence
 
 from rl import arctic
 from rl.db_profile import DbProfile, load_or_build_profile
-from rl.feedback import FEEDBACK_MODES, check_answer
+from rl.feedback import (
+    ERROR_FEEDBACK, FEEDBACK_MODES, HINT_FEEDBACK, NO_PARSE_FEEDBACK,
+    Feedback, Tables, bind_feedback, check_answer, error_hint,
+)
 from rl.join_keys import JoinKey, infer_join_keys
 from rl.ops.db_profiles import PROFILE_SUBDIR
 from rl.schema_retrieve import RETRIEVE_MODES, Retrieval, retrieve
 from rl.ops.c9_eval import _check_tag, _generate, _generate_batch, _load_model
-from rl.ops.retry_eval import chosen_attempt, first_ran_attempt, run_turns
+from rl.ops.retry_eval import Attempt, chosen_attempt, first_ran_attempt, run_turns
 from rl.paths import Paths, ensure_pythonpath, load_config
 from rl.spider2_lite import (
     DEFAULT_MAX_DOC_CHARS,
@@ -34,6 +37,7 @@ from rl.spider2_lite import (
     RETRIEVE_MAX_DOC_CHARS,
     SCHEMA_STYLES,
     Spider2Example,
+    execute_sqlite_dataframe,
     gold_exec_result_dir,
     introspect_sqlite_schema,
     load_external_knowledge,
@@ -54,6 +58,102 @@ PLAN_SYSTEM = (
 
 BASE_PUBLISHED_TAG = "base_3b_published_prompt"
 BASE_PUBLISHED_MODEL = "Qwen/Qwen2.5-Coder-3B-Instruct"
+ARCTIC_RETRY_TAG = "arctic_7b_published_bind_retry"
+
+
+def _load_seed_predictions(path: str | Path, examples: list[Spider2Example]) -> dict[str, dict]:
+    try:
+        rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Seed predictions could not be loaded from {path}: {exc}") from exc
+    seeds = {}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("instance_id"), str):
+            raise ValueError("Seed predictions need an instance_id on every record")
+        instance_id = row["instance_id"]
+        if instance_id in seeds:
+            raise ValueError(f"Seed predictions have duplicate instance_id {instance_id}")
+        seeds[instance_id] = row
+    expected = {example.instance_id for example in examples}
+    if set(seeds) != expected:
+        raise ValueError(f"Seed predictions do not cover exactly the loaded examples: "
+                         f"missing={sorted(expected - set(seeds))}, extra={sorted(set(seeds) - expected)}")
+    for index, example in enumerate(examples):
+        row = seeds[example.instance_id]
+        if (type(row.get("i")) is not int or type(row.get("index")) is not int
+                or (row["i"], row["index"], row.get("db_id")) != (index, example.index, example.db_id)):
+            raise ValueError(f"Seed predictions identity/order mismatch for {example.instance_id} at i={index}")
+        if (not isinstance(row.get("completion"), str) or "parsed_sql" not in row
+                or (row["parsed_sql"] is not None and not isinstance(row["parsed_sql"], str))):
+            raise ValueError(f"Seed predictions need completion and parsed_sql for {example.instance_id}")
+        for key in ("prompt_tokens", "completion_tokens"):
+            if type(row.get(key)) is not int or row[key] < 0:
+                raise ValueError(f"Seed predictions need nonnegative {key} for {example.instance_id}")
+        if type(row.get("hit_cap")) is not bool:
+            raise ValueError(f"Seed predictions need hit_cap for {example.instance_id}")
+    return seeds
+
+
+def _arctic_retry_turns(
+    generate: Callable[[list[dict]], tuple[str, int | None, int | None]],
+    messages: list[dict],
+    *,
+    db_file: Path,
+    tables: Tables,
+    joins: Sequence[JoinKey],
+    feedback: str,
+    timeout_s: float,
+    max_turns: int,
+    seed: dict | None = None,
+) -> tuple[list[Attempt], list[dict]]:
+    """Use Arctic extraction and Spider2 execution; preserve generic last-ran selection."""
+    payload = []
+
+    def generate_turn(conversation: list[dict]) -> str:
+        if seed is not None and not payload:
+            item = {key: seed[key] for key in (
+                "completion", "parsed_sql", "prompt_tokens", "completion_tokens", "hit_cap",
+            )}
+        else:
+            completion, prompt_tokens, completion_tokens = generate(conversation)
+            item = dict(completion=completion, parsed_sql=arctic.parse_response(completion),
+                        prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+                        hit_cap=completion_tokens is not None and completion_tokens >= arctic.MAX_NEW_TOKENS)
+        payload.append(dict(item, turn=len(payload) + 1))
+        return item["completion"]
+
+    def parsed_sql(_completion: str) -> str:
+        return payload[-1]["parsed_sql"] or ""
+
+    def check(completion: str) -> Feedback | None:
+        sql = parsed_sql(completion)
+        if not sql:
+            kind, text = "no_parse", NO_PARSE_FEEDBACK
+        else:
+            ok, rows, error = execute_sqlite_dataframe(db_file, sql, timeout_s=timeout_s, normalize_cells=False)
+            if not ok:
+                kind = "error"
+                text = bind_feedback(db_file, sql, error, tables, joins) if feedback == "bind" else None
+                if not text:
+                    hint = error_hint(error, sql, tables) if feedback != "error" else None
+                    text = HINT_FEEDBACK.format(error=error, hint=hint) if hint else ERROR_FEEDBACK.format(error=error)
+            elif not rows or (len(rows) == 1 and all(value is None for value in rows[0])):
+                kind = "empty"
+                text = (
+                    "Your SQL ran but returned no rows or a single all-NULL row. "
+                    "Re-check WHERE filters, literal values and casing, date formats, and JOINs "
+                    "against the example values shown in the schema. If this result is correct, "
+                    "repeat the same query. Answer with one query inside <sql></sql> tags."
+                )
+            else:
+                return None
+        text = text.replace("inside <sql></sql> tags", "inside <answer> tags using a ```sql fence")
+        return Feedback(kind, f"Previous SQL:\n```sql\n{sql}\n```\n\n{text}")
+
+    attempts = run_turns(generate_turn, messages, check, max_turns=max_turns, sql_parser=parsed_sql)
+    for item, attempt in zip(payload, attempts):
+        item["outcome"] = attempt.outcome
+    return attempts, payload
 
 
 def shard_indices(n_examples: int, num_shards: int, shard_index: int) -> list[int]:
@@ -85,7 +185,10 @@ def _summarize_records(records: list[dict], metadata: dict) -> dict:
         seconds_per_question=round(stats["seconds"] / count, 2) if count else 0.0,
     )
     if stats.get("prompt") == "arctic_published":
-        stats["cap_hits"] = sum(row.get("hit_cap", False) for row in records)
+        stats["cap_hits"] = sum(
+            sum(attempt.get("hit_cap", False) for attempt in row["attempts"])
+            if stats.get("retry") else row.get("hit_cap", False) for row in records
+        )
         for key in ("prompt_tokens", "completion_tokens"):
             sizes = [row[key] for row in records if key in row]
             stats[key] = dict(min=min(sizes), median=median(sizes), max=max(sizes)) if sizes else None
@@ -108,6 +211,9 @@ def _published_summary(summary: dict, tag: str) -> None:
     if summary["arms"][tag].get("prompt") == "arctic_published":
         for key in ("prompt", "docs_truncated", "prompt_tokens", "completion_tokens", "cap_hits"):
             summary[key] = summary["arms"][tag][key]
+        if summary["arms"][tag].get("retry"):
+            for key in ("seeded", "retried_questions", "token_accounting"):
+                summary[key] = summary["arms"][tag][key]
 
 
 def _merge_shards(
@@ -253,6 +359,7 @@ def _eval_spider2_arm(
     arctic_published: bool = False,
     published_base_3b: bool = False,
     task_indices: list[int] | None = None,
+    seed_predictions: dict[str, dict] | None = None,
 ) -> dict:
     from text2sql.data import SYSTEM, build_prompt
 
@@ -263,7 +370,7 @@ def _eval_spider2_arm(
     gold_dir = gold_exec_result_dir(spider2_root)
 
     model = tok = device = None
-    if generate_fn is None:
+    if generate_fn is None and not (arctic_published and retry):
         model, tok, device = _load_model(
             model_name, smoke=smoke, cfg=cfg, adapter_path=adapter_path
         )
@@ -343,6 +450,16 @@ def _eval_spider2_arm(
             return generate_fn(messages)
         return _generate(model, tok, messages, max_new_tokens=budget, device=device)
 
+    def _gen_arctic(messages: list[dict]):
+        nonlocal model, tok, device
+        if generate_fn is not None:
+            return generate_fn(messages), None, None
+        if model is None:
+            model, tok, device = _load_model(
+                model_name, smoke=smoke, cfg=cfg, adapter_path=adapter_path,
+            )
+        return arctic.generate(model, tok, messages, device, append_cot=True)
+
     arctic_schemas: dict[str, str] = {}
     n = 0
     n_match = 0
@@ -365,7 +482,18 @@ def _eval_spider2_arm(
 
         attempts_payload = None
         chosen_turn = 1
-        if retry:
+        if retry and arctic_published:
+            schema = get_schema(ex.db_id, db_file)
+            attempts, attempts_payload = _arctic_retry_turns(
+                _gen_arctic, msgs, db_file=db_file, tables=schema.tables,
+                joins=get_joins(ex.db_id, db_file) if feedback == "bind" else (),
+                feedback=feedback, timeout_s=timeout_s, max_turns=max_turns,
+                seed=seed_predictions[ex.instance_id] if seed_predictions is not None else None,
+            )
+            chosen_idx = chosen_attempt(attempts)
+            chosen_turn = chosen_idx + 1
+            completion = attempts[chosen_idx].completion
+        elif retry:
             def _check(comp: str):
                 return check_answer(
                     db_file,
@@ -404,12 +532,15 @@ def _eval_spider2_arm(
                     )
                 completion = pending.pop(0)
 
+        parsed_sql = None
+        if arctic_published:
+            parsed_sql = attempts_payload[chosen_idx]["parsed_sql"] if retry else arctic.parse_response(completion)
         sc = score_spider2_sql(
             completion,
             db_file,
             ex.instance_id,
             gold_dir,
-            parsed_sql=arctic.parse_response(completion) if arctic_published else None,
+            parsed_sql=(parsed_sql or "") if arctic_published else None,
             condition_cols=ex.condition_cols,
             ignore_order=ex.ignore_order,
             timeout_s=timeout_s,
@@ -428,7 +559,7 @@ def _eval_spider2_arm(
             "db_id": ex.db_id,
             "question": ex.question,
             "completion": completion,
-            "parsed_sql": sc.parsed_sql,
+            "parsed_sql": parsed_sql if arctic_published else sc.parsed_sql,
             "rows_match": sc.rows_match,
             "exec_ok": sc.exec_ok,
             "format": sc.format,
@@ -436,7 +567,13 @@ def _eval_spider2_arm(
             "error": sc.error,
             "error_type": sc.error_type,
         }
-        if arctic_published and generate_fn is None:
+        if arctic_published and retry:
+            for key in ("prompt_tokens", "completion_tokens"):
+                counts = [item[key] for item in attempts_payload if item[key] is not None]
+                if counts:
+                    rec[key] = sum(counts)
+            rec["hit_cap"] = any(item["hit_cap"] for item in attempts_payload)
+        elif arctic_published and generate_fn is None:
             rec.update(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
                        hit_cap=completion_tokens >= max_new_tokens)
         if plan:
@@ -494,6 +631,13 @@ def _eval_spider2_arm(
     if arctic_published:
         stats.update(model=model_name, prompt="arctic_published", max_new_tokens=max_new_tokens,
                      docs_truncated=False)
+        if retry:
+            stats.update(
+                seeded=seed_predictions is not None,
+                token_accounting="Per-question tokens sum all attempts, including seeded turn 1; "
+                                 "per-attempt counts are recorded; cap_hits counts capped attempts, "
+                                 "not summed-token threshold crossings. Mocked counts may be unknown.",
+            )
     if plan:
         stats.update(plan=True, plan_max_new_tokens=plan_max_new_tokens)
     return _summarize_records(records, stats)
@@ -527,6 +671,7 @@ def run_spider2_eval(
     profile_dir: Path | None = None,
     arctic_published: bool = False,
     published_base_3b: bool = False,
+    seed_predictions: str | Path | None = None,
     num_shards: int = 1,
     shard_index: int = 0,
     merge_shards: int | None = None,
@@ -538,6 +683,9 @@ def run_spider2_eval(
     with the question's retrieved columns and joins (rl/schema_retrieve.py) and the whole
     external document, and suggest them in "bind" feedback; profiles are cached in
     profile_dir (default outputs/profiles).
+    Arctic published retries use the last SQL fence and retry errors, empty and all-NULL
+    results. seed_predictions must cover exactly the loaded examples; turn 1 is rechecked
+    without generation, and the model is loaded only if a retry needs it.
     """
     ensure_pythonpath()
     shard_indices(0, num_shards, shard_index)
@@ -545,10 +693,14 @@ def run_spider2_eval(
         raise ValueError("--merge-shards requires N >= 1 and cannot be combined with shard selection")
     if published_base_3b and not arctic_published:
         raise ValueError("--published-base-3b requires --arctic-published")
-    base_tag = BASE_PUBLISHED_TAG if published_base_3b else arctic.TAG if arctic_published else "base"
+    if seed_predictions is not None and not (arctic_published and retry and not published_base_3b):
+        raise ValueError("--seed-predictions requires --arctic-published --retry (not --published-base-3b)")
+    base_tag = (BASE_PUBLISHED_TAG if published_base_3b else ARCTIC_RETRY_TAG if arctic_published and retry
+                else arctic.TAG if arctic_published else "base")
     if arctic_published:
-        if retry or plan or retrieve_mode != "off" or skip_base or adapter is not None:
-            raise ValueError("--arctic-published is single-shot, base only, without adapters or retrieval")
+        if (retry and published_base_3b) or plan or retrieve_mode != "off" or skip_base or adapter is not None:
+            raise ValueError("--arctic-published is base only, without adapters, plans or retrieval; "
+                             "--published-base-3b does not support --retry")
         if batch_size != 1 or join_keys or schema_style != "keys" or value_samples not in (0, 2):
             raise ValueError("--arctic-published uses batch size 1 and a fixed schema with two samples")
         skip_rl = True
@@ -559,6 +711,8 @@ def run_spider2_eval(
         raise ValueError("--plan requires --retry with batch size 1")
     if plan_max_new_tokens < 1:
         raise ValueError("--plan-max-new-tokens must be at least 1")
+    if arctic_published and retry and max_turns < 1:
+        raise ValueError("--arctic-published --retry requires --max-turns >= 1")
     if feedback not in FEEDBACK_MODES:
         raise ValueError(f"Unknown feedback mode {feedback!r}; choose from {FEEDBACK_MODES}")
     if schema_style not in SCHEMA_STYLES:
@@ -582,13 +736,14 @@ def run_spider2_eval(
         max_new_tokens = arctic.MAX_NEW_TOKENS
         schema_style = "arctic_published"
         cfg = {**cfg, "model": {**cfg["model"], "load_in_4bit": True}}
-        if published_base_3b:
+        if published_base_3b or retry:
             cfg["model"].update(compute_dtype="float16", require_4bit=True)
 
     spider2_root = resolve_spider2_root(spider2_dir)
     examples = load_spider2_sqlite_examples(spider2_root, limit=limit)
     if not examples:
         raise RuntimeError(f"No local* Spider 2.0-Lite examples found in {spider2_root}")
+    seeds = _load_seed_predictions(seed_predictions, examples) if seed_predictions is not None else None
 
     default_name = "spider2_retry_eval" if retry else "spider2_eval"
     out_dir = paths.outputs / (out_name or default_name)
@@ -620,6 +775,8 @@ def run_spider2_eval(
 
     if plan:
         summary.update(plan=True, plan_max_new_tokens=plan_max_new_tokens)
+    if arctic_published and retry:
+        summary.update(seeded=seeds is not None, seed_predictions=str(seed_predictions) if seeds is not None else None)
 
     active_tag = tag if skip_base else base_tag
     if merge_shards is not None:
@@ -661,6 +818,7 @@ def run_spider2_eval(
             retrieve_k=retrieve_k,
             profile_dir=profile_dir,
             task_indices=selected_indices,
+            seed_predictions=seeds,
         )
 
     if arctic_published and num_shards == 1:

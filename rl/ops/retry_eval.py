@@ -44,6 +44,7 @@ def run_turns(
     check: Callable[[str], Feedback | None],
     *,
     max_turns: int,
+    sql_parser: Callable[[str], str | None] = extract_sql,
 ) -> list[Attempt]:
     """Answer one question, retrying while `check` has feedback, up to max_turns.
 
@@ -51,6 +52,7 @@ def run_turns(
     Each retry appends the model's answer and the feedback to the conversation.
     Stops early when the model repeats a query that returned no rows: it was told it
     may keep an empty answer, so the repeat is its confirmation.
+    sql_parser must match the check's extraction when detecting repeated empty queries.
     """
     conv = list(messages)
     attempts: list[Attempt] = []
@@ -62,7 +64,7 @@ def run_turns(
         if fb is None:
             break
         if fb.kind == "empty":
-            query = strip_sql(extract_sql(completion) or "")
+            query = strip_sql(sql_parser(completion) or "")
             if query in empty_queries:
                 break
             empty_queries.add(query)

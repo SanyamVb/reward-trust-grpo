@@ -174,13 +174,232 @@ CREATE TABLE child (
 );"""
 
 
-@pytest.mark.parametrize('flags', [['--retry'], ['--plan'], ['--retrieve', 'lexical'], ['--adapter', 'fake']])
+@pytest.mark.parametrize('flags', [
+    ['--published-base-3b', '--retry'], ['--plan'], ['--retrieve', 'lexical'], ['--adapter', 'fake'],
+    ['--retry', '--skip-base'], ['--retry', '--join-keys'], ['--retry', '--schema-style', 'columns'],
+    ['--retry', '--values', '5'], ['--retry', '--batch-size', '2'],
+])
 def test_arctic_cli_conflicts(flags, capsys):
     args = run.build_parser().parse_args(['eval', '--dataset', 'spider2-lite', '--arctic-published', *flags])
     with pytest.raises(SystemExit) as exc:
         run.cmd_eval(args)
     assert exc.value.code == 2
     assert '--arctic-published' in capsys.readouterr().out
+
+
+ARCTIC_RETRY_TAG = 'arctic_7b_published_bind_retry'
+
+
+def test_arctic_retry_cli(monkeypatch, tmp_path):
+    evaluate = Mock()
+    monkeypatch.setattr('rl.ops.spider2_eval.run_spider2_eval', evaluate)
+    args = run.build_parser().parse_args([
+        'eval', '--dataset', 'spider2-lite', '--skip-rl', '--arctic-published',
+        '--retry', '--feedback', 'bind', '--max-turns', '3',
+        '--seed-predictions', str(tmp_path / 'seed.jsonl'),
+    ])
+    run.cmd_eval(args)
+    assert evaluate.call_args.kwargs['retry'] is True
+    assert Path(evaluate.call_args.kwargs['seed_predictions']) == tmp_path / 'seed.jsonl'
+
+
+@pytest.fixture
+def arctic_retry_eval(tmp_path, monkeypatch):
+    root = _make_synthetic_spider2(tmp_path)
+    paths = replace(resolve_paths(load_config()), outputs=tmp_path / 'results')
+    loader = Mock(return_value=(Mock(), Mock(), 'cpu'))
+    generate = Mock()
+    monkeypatch.setattr('rl.ops.spider2_eval._load_model', loader)
+    monkeypatch.setattr('rl.arctic.generate', generate)
+    monkeypatch.setitem(sys.modules, 'torch', Mock(cuda=Mock(is_available=lambda: False)))
+
+    def evaluate(sqls, *, limit=1, completions=None, **kwargs):
+        raw = completions if completions is not None else [f'<answer>```sql\n{sql}\n```</answer>' for sql in sqls]
+        generate.side_effect = [(completion, 100, 20) for completion in raw]
+        result = run_spider2_eval(
+            paths, spider2_dir=root, arctic_published=True, retry=True,
+            feedback='bind', max_turns=3, limit=limit, **kwargs,
+        )
+        stats = result['arms'][ARCTIC_RETRY_TAG]
+        records = [json.loads(line) for line in Path(stats['predictions']).read_text().splitlines()]
+        return result, stats, records
+
+    return evaluate, loader, generate, root
+
+
+@pytest.mark.parametrize('sql,outcome', [
+    ('SELECT c.amount, c.status FROM customers c', 'error'),
+    ('SELECT amount FROM orders WHERE 0', 'empty'),
+    ('SELECT SUM(amount), MAX(amount) FROM orders WHERE 0', 'empty'),
+    ('SELECT amount FROM orders', 'ok'),
+    ('SELECT NULL, 1', 'ok'),
+    ('SELECT COUNT(*) FROM orders WHERE 0', 'ok'),
+    ('SELECT NULL UNION ALL SELECT NULL', 'ok'),
+    ("SELECT 'NULL', ''", 'ok'),
+])
+def test_arctic_retry_triggers_and_feedback(arctic_retry_eval, sql, outcome):
+    evaluate, loader, generate, _ = arctic_retry_eval
+    result, stats, records = evaluate([sql, 'SELECT amount FROM orders'])
+    record = records[0]
+    assert result['model'] == 'Snowflake/Arctic-Text2SQL-R1-7B'
+    assert Path(stats['predictions']).parent.name == f'spider2_{ARCTIC_RETRY_TAG}'
+    assert record['attempts'][0]['outcome'] == outcome
+    assert generate.call_count == (1 if outcome == 'ok' else 2)
+    assert stats['retried_questions'] == (outcome != 'ok')
+    assert not stats['seeded']
+    assert loader.call_args.kwargs['cfg']['model']['compute_dtype'] == 'float16'
+    for call in generate.call_args_list:
+        assert call.kwargs['append_cot'] is True
+    if outcome != 'ok':
+        conversation = generate.call_args.args[2]
+        assert conversation[-2] == {'role': 'assistant', 'content': record['attempts'][0]['completion']}
+        hint = conversation[-1]['content']
+        assert sql in hint and '<sql>' not in hint and '</sql>' not in hint
+        assert '<answer>' in hint and '```sql' in hint
+        if outcome == 'error':
+            assert 'no such column: c.amount' in hint
+            assert 'c.status' in hint and 'orders' in hint and 'JOIN' in hint
+        else:
+            for term in ('WHERE', 'literal', 'casing', 'date formats', 'JOIN', 'example values'):
+                assert term in hint
+
+
+@pytest.mark.parametrize('kwargs', [
+    dict(plan=True), dict(retrieve_mode='lexical'), dict(adapter=Path('fake')),
+    dict(skip_base=True), dict(join_keys=True), dict(schema_style='columns'),
+    dict(value_samples=5), dict(batch_size=2), dict(published_base_3b=True),
+])
+def test_arctic_retry_eval_conflicts(arctic_retry_eval, kwargs):
+    evaluate, loader, generate, _ = arctic_retry_eval
+    with pytest.raises(ValueError, match='--arctic-published'):
+        evaluate([], **kwargs)
+    loader.assert_not_called()
+    generate.assert_not_called()
+
+
+@pytest.mark.parametrize('later_sql,outcomes,chosen', [
+    ('SELECT missing FROM orders', ['empty', 'error', 'error'], 1),
+    ('SELECT amount FROM orders WHERE 0', ['empty', 'empty'], 2),
+])
+def test_arctic_retry_keeps_last_executed(arctic_retry_eval, later_sql, outcomes, chosen):
+    evaluate, _, _, _ = arctic_retry_eval
+    _, _, records = evaluate(['SELECT amount FROM orders WHERE 0', later_sql, later_sql])
+    record = records[0]
+    assert [attempt['outcome'] for attempt in record['attempts']] == outcomes
+    assert record['chosen_turn'] == chosen
+    assert record['exec_ok'] is True
+
+
+def test_arctic_no_parse_retry_keeps_empty(arctic_retry_eval):
+    evaluate, _, _, _ = arctic_retry_eval
+    _, _, records = evaluate([], completions=[
+        '```sql SELECT amount FROM orders WHERE 0```', '<answer>unavailable</answer>',
+        '<sql>SELECT 1</sql>',
+    ])
+    record = records[0]
+    assert [attempt['outcome'] for attempt in record['attempts']] == ['empty', 'no_parse', 'no_parse']
+    assert record['chosen_turn'] == 1 and record['exec_ok'] is True
+
+
+def test_arctic_retry_last_fence_and_repeated_all_null(arctic_retry_eval):
+    evaluate, _, generate, _ = arctic_retry_eval
+    sql = 'SELECT SUM(amount) FROM orders WHERE 0'
+    _, _, records = evaluate([], completions=[
+        f'<think>```sql SELECT missing```</think><answer>```sql {sql}```</answer>',
+        f'<think>```sql SELECT other_missing```</think><answer>```sql {sql}```</answer>',
+    ])
+    assert generate.call_count == 2
+    assert records[0]['parsed_sql'] == sql and records[0]['exec_ok']
+    assert [attempt['outcome'] for attempt in records[0]['attempts']] == ['empty', 'empty']
+    assert records[0]['chosen_turn'] == 2
+
+
+def test_arctic_retry_timeout_uses_scoring_executor(arctic_retry_eval, monkeypatch):
+    evaluate, _, generate, _ = arctic_retry_eval
+    execute = Mock(side_effect=[(False, None, 'Query timeout after 7.0s'), (True, [[1]], None)])
+    monkeypatch.setattr('rl.ops.spider2_eval.execute_sqlite_dataframe', execute)
+    _, _, records = evaluate(['SELECT 1', 'SELECT 2'], timeout_s=7.0)
+    assert records[0]['attempts'][0]['outcome'] == 'error'
+    assert 'Query timeout after 7.0s' in generate.call_args.args[2][-1]['content']
+    assert all(call.kwargs['timeout_s'] == 7.0 for call in execute.call_args_list)
+
+
+def _arctic_seed(root, tmp_path, sqls):
+    examples = load_spider2_sqlite_examples(root)
+    rows = [dict(i=index, index=example.index, instance_id=example.instance_id,
+                 db_id=example.db_id, completion=f'<think>```sql SELECT bad```</think><answer>```sql\n{sql}\n```</answer>',
+                 parsed_sql=sql, prompt_tokens=123, completion_tokens=4096, hit_cap=True,
+                 exec_ok=False)
+            for index, (example, sql) in enumerate(zip(examples, sqls))]
+    path = tmp_path / 'seed.jsonl'
+    path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+    return path, rows
+
+
+@pytest.mark.parametrize('needs_retry', [True, False])
+def test_arctic_seed_reuses_turn1(arctic_retry_eval, tmp_path, needs_retry):
+    evaluate, loader, generate, root = arctic_retry_eval
+    first_sql = 'SELECT amount FROM orders WHERE 0' if needs_retry else 'SELECT amount FROM orders'
+    seed, rows = _arctic_seed(root, tmp_path, [first_sql, 'SELECT city FROM customers'])
+    result, stats, records = evaluate(['SELECT amount FROM orders'], limit=None, seed_predictions=seed)
+    assert generate.call_count == loader.call_count == int(needs_retry)
+    assert stats['seeded'] is True and result['seeded'] is True
+    assert stats['retried_questions'] == int(needs_retry)
+    assert result['retried_questions'] == int(needs_retry)
+    assert stats['cap_hits'] == 2
+    assert 'sum' in stats['token_accounting']
+    for record, row in zip(records, rows):
+        attempt = record['attempts'][0]
+        for key in ('completion', 'parsed_sql', 'prompt_tokens', 'completion_tokens', 'hit_cap'):
+            assert attempt[key] == row[key]
+    assert records[0]['prompt_tokens'] == 123 + (100 if needs_retry else 0)
+    assert records[0]['completion_tokens'] == 4096 + (20 if needs_retry else 0)
+    assert records[1]['exec_ok'] is True
+
+
+@pytest.mark.parametrize('sql', [None, 'SELECT amount FROM orders WHERE 0'])
+def test_arctic_seed_checks_stored_sql_verbatim(arctic_retry_eval, tmp_path, sql):
+    evaluate, _, generate, root = arctic_retry_eval
+    seed, rows = _arctic_seed(root, tmp_path, ['SELECT 1', 'SELECT 2'])
+    rows[0]['parsed_sql'] = sql
+    seed.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+    _, _, records = evaluate(['SELECT amount FROM orders'], limit=None, seed_predictions=seed)
+    assert generate.call_count == 1
+    assert records[0]['attempts'][0]['completion'] == rows[0]['completion']
+    assert records[0]['attempts'][0]['parsed_sql'] == sql
+    assert records[0]['attempts'][0]['outcome'] == ('no_parse' if sql is None else 'empty')
+    assert records[0]['chosen_turn'] == 2
+
+
+@pytest.mark.parametrize('flags', [[], ['--arctic-published'],
+                                    ['--arctic-published', '--published-base-3b', '--retry']])
+def test_arctic_seed_cli_requires_retry(flags, capsys):
+    args = run.build_parser().parse_args([
+        'eval', '--dataset', 'spider2-lite', '--seed-predictions', 'seed.jsonl', *flags,
+    ])
+    with pytest.raises(SystemExit) as exc:
+        run.cmd_eval(args)
+    assert exc.value.code == 2
+    assert '--seed-predictions requires' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('corruption', ['missing', 'duplicate', 'i', 'index', 'db_id', 'extra'])
+def test_arctic_seed_mismatch(arctic_retry_eval, tmp_path, corruption):
+    evaluate, loader, generate, root = arctic_retry_eval
+    seed, rows = _arctic_seed(root, tmp_path, ['SELECT 1', 'SELECT 2'])
+    if corruption == 'missing':
+        rows.pop()
+    elif corruption == 'duplicate':
+        rows.append(rows[0])
+    elif corruption == 'extra':
+        rows.append(dict(rows[0], instance_id='local999'))
+    else:
+        rows[0][corruption] = 'wrong'
+    seed.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+    with pytest.raises(ValueError, match='[Ss]eed'):
+        evaluate([], limit=None, seed_predictions=seed)
+    loader.assert_not_called()
+    generate.assert_not_called()
 
 
 @pytest.mark.parametrize('base_3b', [False, True], ids=['arm14', 'arm15'])

@@ -806,8 +806,9 @@ def execute_sqlite_dataframe(
     *,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     max_rows: int = DEFAULT_MAX_ROWS,
+    normalize_cells: bool = True,
 ) -> tuple[bool, list[list[Any]] | None, str | None]:
-    """Execute one read-only SQLite SELECT/WITH query with a hard timeout."""
+    """Execute read-only SQL; disable CSV-style normalization to inspect actual SQL NULLs."""
     cleaned = strip_sql(sql)
     if not cleaned:
         return False, None, "Empty SQL"
@@ -834,7 +835,10 @@ def execute_sqlite_dataframe(
         rows = cur.fetchmany(max_rows + 1)
         if len(rows) > max_rows:
             rows = rows[:max_rows]
-        typed_rows = [[_parse_csv_cell(v) for v in row] for row in rows]
+        typed_rows = (
+            [[_parse_csv_cell(value) for value in row] for row in rows]
+            if normalize_cells else [list(row) for row in rows]
+        )
         return True, typed_rows, None
     except sqlite3.OperationalError as e:
         if timed_out or "interrupted" in str(e).lower():
